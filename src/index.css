@@ -413,3 +413,14 @@
   }
 }
 
+html.odibot-text-lg {
+  font-size: 17.5px;
+}
+
+html.odibot-reduced-motion *,
+html.odibot-reduced-motion *::before,
+html.odibot-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}

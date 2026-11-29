@@ -21,6 +21,14 @@ export const loadGuideModal = () =>
   import('../components/GuideModal').then((m) => ({ default: m.GuideModal }));
 export const loadLeaderboardModal = () =>
   import('../components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }));
+export const loadInteractiveCodingTutorialModal = () =>
+  import('../components/InteractiveCodingTutorialModal').then((m) => ({
+    default: m.InteractiveCodingTutorialModal,
+  }));
+export const loadCurriculumModal = () =>
+  import('../components/CurriculumModal').then((m) => ({ default: m.CurriculumModal }));
+export const loadSettingsModal = () =>
+  import('../components/SettingsModal').then((m) => ({ default: m.SettingsModal }));
 
 let idlePrefetchStarted = false;
 let playingPrefetchStarted = false;

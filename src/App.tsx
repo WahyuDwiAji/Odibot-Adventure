@@ -6,21 +6,36 @@ import { RobotSkinId, UserProgress } from './types/game';
 import { sounds } from './utils/audio';
 import {
   loadConceptModal,
+  loadCurriculumModal,
   loadGameSession,
   loadGoogleCloudSyncModal,
   loadGuideModal,
   loadLeaderboardModal,
+  loadSettingsModal,
   loadSkinSelectorModal,
 } from './utils/preload';
+import {
+  AppSettings,
+  applyDomAccessibilitySettings,
+  loadAppSettings,
+} from './utils/settings';
+import {
+  getDailyStreak,
+  getTodayDateKey,
+  loadDailyRecord,
+} from './utils/dailyChallenge';
 import { TitleScreen } from './components/TitleScreen';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import type { GameLaunchMode } from './components/GameSession';
 
 const GameSession = lazy(loadGameSession);
 const ConceptModal = lazy(loadConceptModal);
+const CurriculumModal = lazy(loadCurriculumModal);
 const GoogleCloudSyncModal = lazy(loadGoogleCloudSyncModal);
 const SkinSelectorModal = lazy(loadSkinSelectorModal);
 const GuideModal = lazy(loadGuideModal);
 const LeaderboardModal = lazy(loadLeaderboardModal);
+const SettingsModal = lazy(loadSettingsModal);
 
 type GameScreen = 'TITLE' | 'PLAYING';
 
@@ -45,8 +60,15 @@ const SessionFallback = () => (
 export default function App() {
   const [screen, setScreen] = useState<GameScreen>('TITLE');
   const [launchMode, setLaunchMode] = useState<GameLaunchMode>('DEFAULT');
+  const [launchTargetLevelId, setLaunchTargetLevelId] = useState<string | undefined>(undefined);
   const [launchNonce, setLaunchNonce] = useState(0);
   const [walkthroughReplayNonce, setWalkthroughReplayNonce] = useState(0);
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => loadAppSettings());
+  const [dailyRecord, setDailyRecord] = useState(() => loadDailyRecord());
+
+  useEffect(() => {
+    applyDomAccessibilitySettings(appSettings);
+  }, [appSettings]);
 
   // Saved progress (sanitized so old/corrupt localStorage never crashes)
   const [progress, setProgress] = useState<UserProgress>(() => {
@@ -88,6 +110,8 @@ export default function App() {
 
   // Shared Modals (accessible from both TitleScreen and GameSession)
   const [showConceptModal, setShowConceptModal] = useState(false);
+  const [showCurriculumModal, setShowCurriculumModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showGoogleSyncModal, setShowGoogleSyncModal] = useState(false);
   const [showSkinSelectorModal, setShowSkinSelectorModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
@@ -147,8 +171,9 @@ export default function App() {
     [badgeStatuses]
   );
 
-  const launchGame = useCallback((mode: GameLaunchMode) => {
+  const launchGame = useCallback((mode: GameLaunchMode, targetLevelId?: string) => {
     setLaunchMode(mode);
+    setLaunchTargetLevelId(targetLevelId);
     setLaunchNonce((n) => n + 1);
     setScreen('PLAYING');
   }, []);
@@ -169,9 +194,29 @@ export default function App() {
     launchGame('SANDBOX');
   }, [launchGame]);
 
+  const handleOpenDailyChallenge = useCallback(() => {
+    launchGame('DAILY');
+  }, [launchGame]);
+
+  const handleStartLevelById = useCallback(
+    (levelId: string) => {
+      setShowCurriculumModal(false);
+      launchGame('LEVEL_ID', levelId);
+    },
+    [launchGame]
+  );
+
   const handleOpenConceptGuide = useCallback((topic?: string) => {
     setActiveConceptTopic(topic);
     setShowConceptModal(true);
+  }, []);
+
+  const handleOpenCurriculum = useCallback(() => {
+    setShowCurriculumModal(true);
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    setShowSettingsModal(true);
   }, []);
 
   const handleOpenGuide = useCallback(() => {
@@ -196,7 +241,20 @@ export default function App() {
 
   const handleBackToTitle = useCallback(() => {
     setScreen('TITLE');
+    setDailyRecord(loadDailyRecord());
+    sounds.setBgmScene('TITLE');
   }, []);
+
+  const refreshDailyRecord = useCallback(() => {
+    setDailyRecord(loadDailyRecord());
+  }, []);
+
+  const dailyTodayKey = getTodayDateKey();
+  const dailyCompletedToday = dailyRecord.completedDates.includes(dailyTodayKey);
+  const dailyStreak = useMemo(
+    () => getDailyStreak(dailyRecord, dailyTodayKey),
+    [dailyRecord, dailyTodayKey]
+  );
 
   const handleSelectSkin = useCallback((skinId: RobotSkinId) => {
     setProgress((prev) => {
@@ -214,10 +272,59 @@ export default function App() {
 
   const externalModalOpen =
     showConceptModal ||
+    showCurriculumModal ||
+    showSettingsModal ||
     showGoogleSyncModal ||
     showSkinSelectorModal ||
     showGuideModal ||
     showLeaderboardModal;
+
+  // Global delegated gentle hover & click audio for all TitleScreen & in-game menu buttons
+  useEffect(() => {
+    let lastHoveredEl: HTMLElement | null = null;
+
+    const getInteractiveButton = (target: EventTarget | null): HTMLElement | null => {
+      if (!(target instanceof Element)) return null;
+      return target.closest('button, [role="button"]') as HTMLElement | null;
+    };
+
+    const isInteractiveDisabled = (el: HTMLElement): boolean =>
+      (el instanceof HTMLButtonElement && el.disabled) ||
+      el.getAttribute('aria-disabled') === 'true';
+
+    const handlePointerOver = (e: PointerEvent) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const btn = getInteractiveButton(e.target);
+      if (!btn) {
+        lastHoveredEl = null;
+        return;
+      }
+      if (btn === lastHoveredEl) return;
+      lastHoveredEl = btn;
+      if (isInteractiveDisabled(btn) || btn.hasAttribute('data-no-hover-sound')) return;
+      sounds.playHover();
+    };
+
+    const handleDocumentMouseLeave = () => {
+      lastHoveredEl = null;
+    };
+
+    const handleClick = (e: MouseEvent) => {
+      const btn = getInteractiveButton(e.target);
+      if (!btn || isInteractiveDisabled(btn) || btn.hasAttribute('data-no-click-sound')) return;
+      sounds.playClick();
+    };
+
+    document.addEventListener('pointerover', handlePointerOver, { passive: true });
+    document.addEventListener('mouseleave', handleDocumentMouseLeave, { passive: true });
+    document.addEventListener('click', handleClick, { passive: true });
+
+    return () => {
+      document.removeEventListener('pointerover', handlePointerOver);
+      document.removeEventListener('mouseleave', handleDocumentMouseLeave);
+      document.removeEventListener('click', handleClick);
+    };
+  }, []);
 
   // Global keyboard shortcuts for Title screen & shared modals Escape handling
   useEffect(() => {
@@ -233,7 +340,9 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.code === 'Escape') {
-        if (showLeaderboardModal) setShowLeaderboardModal(false);
+        if (showSettingsModal) setShowSettingsModal(false);
+        else if (showCurriculumModal) setShowCurriculumModal(false);
+        else if (showLeaderboardModal) setShowLeaderboardModal(false);
         else if (showGoogleSyncModal) setShowGoogleSyncModal(false);
         else if (showSkinSelectorModal) setShowSkinSelectorModal(false);
         else if (showGuideModal) setShowGuideModal(false);
@@ -254,6 +363,8 @@ export default function App() {
     screen,
     externalModalOpen,
     launchGame,
+    showSettingsModal,
+    showCurriculumModal,
     showLeaderboardModal,
     showGoogleSyncModal,
     showSkinSelectorModal,
@@ -270,6 +381,9 @@ export default function App() {
           onOpenDebugMode={handleOpenDebugMode}
           onOpenSandbox={handleOpenSandbox}
           onOpenConceptGuide={() => handleOpenConceptGuide()}
+          onOpenCurriculum={handleOpenCurriculum}
+          onOpenDailyChallenge={handleOpenDailyChallenge}
+          onOpenSettings={handleOpenSettings}
           onOpenGuide={handleOpenGuide}
           onOpenGoogleLogin={handleOpenGoogleLogin}
           onOpenLeaderboard={handleOpenLeaderboard}
@@ -280,8 +394,12 @@ export default function App() {
           onToggleMute={handleToggleMute}
           completedCount={completedCount}
           totalLevels={TOTAL_LEVELS_COUNT}
+          totalStars={totalStars}
           unlockedBadgesCount={unlockedBadgesCount}
           totalBadgesCount={badgeStatuses.length}
+          dailyCompletedToday={dailyCompletedToday}
+          dailyStreak={dailyStreak}
+          uiLanguage={appSettings.uiLanguage}
         />
       ) : (
         <Suspense fallback={<SessionFallback />}>
@@ -292,6 +410,9 @@ export default function App() {
             onToggleMute={handleToggleMute}
             onBackToTitle={handleBackToTitle}
             onOpenConceptModal={handleOpenConceptGuide}
+            onOpenCurriculum={handleOpenCurriculum}
+            onOpenSettings={handleOpenSettings}
+            onDailyChallengeCompleted={refreshDailyRecord}
             onOpenGuide={handleOpenGuide}
             onOpenGoogleSync={handleOpenGoogleLogin}
             onOpenLeaderboard={handleOpenLeaderboard}
@@ -299,16 +420,36 @@ export default function App() {
             externalModalOpen={externalModalOpen}
             launchMode={launchMode}
             launchNonce={launchNonce}
+            launchTargetLevelId={launchTargetLevelId}
             walkthroughReplayNonce={walkthroughReplayNonce}
           />
         </Suspense>
       )}
+
+      <OfflineIndicator />
 
       <Suspense fallback={<ModalFallback />}>
         {showConceptModal && (
           <ConceptModal
             activeConceptZoneId={activeConceptTopic}
             onClose={() => setShowConceptModal(false)}
+          />
+        )}
+
+        {showCurriculumModal && (
+          <CurriculumModal
+            progress={progress}
+            onStartLevelId={handleStartLevelById}
+            onClose={() => setShowCurriculumModal(false)}
+          />
+        )}
+
+        {showSettingsModal && (
+          <SettingsModal
+            isMuted={isMuted}
+            onToggleMute={handleToggleMute}
+            onSettingsChanged={setAppSettings}
+            onClose={() => setShowSettingsModal(false)}
           />
         )}
 

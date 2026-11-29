@@ -137,7 +137,8 @@ export function blocksToPython(
       case 'IF_COLOR': {
         const color = block.conditionColor || 'BLUE';
         const colorName = color === 'BLUE' ? '"BIRU"' : '"KUNING"';
-        res.push(`${ind}if robot.sensor_ubin() == ${colorName}:`);
+        const op = block.negateCondition ? '!=' : '==';
+        res.push(`${ind}if robot.sensor_ubin() ${op} ${colorName}:`);
         if (block.children && block.children.length > 0) {
           block.children.forEach((child) => {
             res.push(...serializeBlock(child, depth + 1));
@@ -154,7 +155,10 @@ export function blocksToPython(
         break;
       }
       case 'IF_OBSTACLE': {
-        res.push(`${ind}if robot.sensor_depan_terhalang():`);
+        const condExpr = block.negateCondition
+          ? 'not robot.sensor_depan_terhalang()'
+          : 'robot.sensor_depan_terhalang()';
+        res.push(`${ind}if ${condExpr}:`);
         if (block.children && block.children.length > 0) {
           block.children.forEach((child) => {
             res.push(...serializeBlock(child, depth + 1));

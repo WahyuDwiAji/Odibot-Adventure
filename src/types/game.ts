@@ -48,8 +48,31 @@ export interface BlockCommand {
   varDelta?: number; // e.g. +1, -1
   varOperator?: '>' | '<' | '==' | '>='; // e.g. 'baterai > 0'
   listName?: string; // e.g. 'daftar_rute', 'kunci_pintu'
+  negateCondition?: boolean; // Optional NOT gate on IF_COLOR / IF_OBSTACLE
   children?: BlockCommand[]; // Nested inside repeat, while, if
   elseChildren?: BlockCommand[]; // Else branch inside if-else blocks
+}
+
+export interface SandboxSavedMap {
+  id: string;
+  name: string;
+  gridSize: number;
+  startPos: { x: number; y: number };
+  startDir: Direction;
+  tiles: TileData[][];
+  maxBlocksFor3Stars: number;
+  updatedAt: string;
+}
+
+export interface ClassAssignmentPackage {
+  id: string;
+  className: string;
+  teacherName: string;
+  schoolName?: string;
+  fase: 'FASE_C' | 'FASE_D' | 'FASE_E';
+  title: string;
+  levelIds: string[];
+  createdAt: string;
 }
 
 export type DifficultyLevel = 'MUDAH' | 'SEDANG' | 'SULIT' | 'MASTER';

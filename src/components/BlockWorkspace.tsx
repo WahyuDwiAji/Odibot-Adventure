@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { BlockCommand, CommandType, LevelDefinition } from '../types/game';
 import { countTotalBlocks, blocksToPython, getLevelThresholds } from '../utils/codeConverter';
+import { parsePythonToBlocks } from '../utils/pythonParser';
 import { sounds } from '../utils/audio';
 import {
   ArrowUp,
@@ -31,6 +32,11 @@ import {
   Square,
   CornerDownRight,
   X,
+  Undo2,
+  Redo2,
+  GripVertical,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 
 interface BlockWorkspaceProps {
@@ -48,6 +54,12 @@ interface BlockWorkspaceProps {
   onToggleAutoRun?: () => void;
   autoRunCountdown?: number | null;
   onRunCode?: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
+  onApplyPythonProgram?: (prog: { main: BlockCommand[]; f1: BlockCommand[]; f2: BlockCommand[] }) => void;
+  onRunPythonProgram?: (prog: { main: BlockCommand[]; f1: BlockCommand[]; f2: BlockCommand[] }) => void;
 }
 
 type PaletteCategory = 'ALL' | 'MOTION' | 'VARIABLE' | 'LOOP' | 'LOGIC' | 'FUNCTION';
@@ -78,11 +90,21 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
   onToggleAutoRun,
   autoRunCountdown = null,
   onRunCode,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  onApplyPythonProgram,
+  onRunPythonProgram,
 }) => {
   const [activeTab, setActiveTab] = useState<'MAIN' | 'F1' | 'F2'>('MAIN');
   const [viewMode, setViewMode] = useState<'BLOCKS' | 'PYTHON'>('BLOCKS');
   const [paletteCategory, setPaletteCategory] = useState<PaletteCategory>('ALL');
   const [copiedPython, setCopiedPython] = useState(false);
+  const [pythonDraft, setPythonDraft] = useState('');
+  const [isEditingPython, setIsEditingPython] = useState(false);
+  const [draggingBlockId, setDraggingBlockId] = useState<string | null>(null);
+  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
   const [justAddedNotice, setJustAddedNotice] = useState<string | null>(null);
   const [activeContainerId, setActiveContainerId] = useState<string | null>(null);
   const [activeContainerBranch, setActiveContainerBranch] = useState<'THEN' | 'ELSE'>('THEN');
@@ -90,6 +112,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
   const [mobilePaletteOpen, setMobilePaletteOpen] = useState(true);
   const [lastAddedBlockId, setLastAddedBlockId] = useState<string | null>(null);
   const sequenceContainerRef = useRef<HTMLDivElement>(null);
+  const pythonEditorRef = useRef<HTMLTextAreaElement>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showNotice = (msg: string) => {
@@ -117,6 +140,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
     setActiveTab('MAIN');
     setPaletteCategory('ALL');
     setMobilePaletteOpen(true);
+    setIsEditingPython(false);
   }, [level.id]);
 
   // Smoothly keep newly added or currently executing block visible inside sequence container
@@ -311,6 +335,29 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       ...(b.children ? { children: moveSiblingRecursive(b.children, targetId, direction) } : {}),
       ...(b.elseChildren
         ? { elseChildren: moveSiblingRecursive(b.elseChildren, targetId, direction) }
+        : {}),
+    }));
+  };
+
+  const reorderSiblingRecursive = (
+    list: BlockCommand[],
+    draggedId: string,
+    targetId: string
+  ): BlockCommand[] => {
+    if (draggedId === targetId) return list;
+    const fromIdx = list.findIndex((b) => b.id === draggedId);
+    const toIdx = list.findIndex((b) => b.id === targetId);
+    if (fromIdx !== -1 && toIdx !== -1) {
+      const copy = [...list];
+      const [moved] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, moved);
+      return copy;
+    }
+    return list.map((b) => ({
+      ...b,
+      ...(b.children ? { children: reorderSiblingRecursive(b.children, draggedId, targetId) } : {}),
+      ...(b.elseChildren
+        ? { elseChildren: reorderSiblingRecursive(b.elseChildren, draggedId, targetId) }
         : {}),
     }));
   };
@@ -515,28 +562,57 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
     );
   };
 
+  const handleToggleNegate = (id: string) => {
+    if (isSimulating) return;
+    sounds.playClick();
+    setCurrentList((prev) =>
+      mapBlocksRecursive(prev, id, (b) => ({
+        ...b,
+        negateCondition: !b.negateCondition,
+      }))
+    );
+  };
+
+  const handleDragStartBlock = (id: string) => {
+    if (isSimulating) return;
+    setDraggingBlockId(id);
+    setDragOverBlockId(null);
+  };
+
+  const handleDragOverBlock = (e: React.DragEvent, targetId: string) => {
+    if (!draggingBlockId || draggingBlockId === targetId || isSimulating) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverBlockId !== targetId) {
+      setDragOverBlockId(targetId);
+    }
+  };
+
+  const handleDropOnBlock = (e: React.DragEvent, targetId: string) => {
+    e.preventDefault();
+    if (isSimulating || !draggingBlockId || draggingBlockId === targetId) {
+      setDraggingBlockId(null);
+      setDragOverBlockId(null);
+      return;
+    }
+    sounds.playStep();
+    setCurrentList((prev) => reorderSiblingRecursive(prev, draggingBlockId, targetId));
+    setDraggingBlockId(null);
+    setDragOverBlockId(null);
+    showNotice('Urutan balok dipindahkan');
+  };
+
+  const handleDragEndBlock = () => {
+    setDraggingBlockId(null);
+    setDragOverBlockId(null);
+  };
+
   const handleClearCurrent = () => {
     if (isSimulating) return;
     sounds.playClick();
     setActiveContainerId(null);
     setInsertAfterId(null);
     setCurrentList([]);
-  };
-
-  const handleCopyPython = () => {
-    const code = blocksToPython(
-      mainBlocks,
-      f1Blocks,
-      f2Blocks,
-      level.initialVariables,
-      level.initialLists
-    );
-    try {
-      navigator.clipboard?.writeText(code)?.catch(() => {});
-    } catch {}
-    sounds.playClick();
-    setCopiedPython(true);
-    setTimeout(() => setCopiedPython(false), 2000);
   };
 
   const pythonCode = useMemo(
@@ -552,6 +628,85 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
         : '',
     [viewMode, mainBlocks, f1Blocks, f2Blocks, level.initialVariables, level.initialLists]
   );
+
+  useEffect(() => {
+    if (viewMode === 'PYTHON' && !isEditingPython) {
+      setPythonDraft(pythonCode);
+    }
+  }, [viewMode, pythonCode, isEditingPython]);
+
+  const pythonParseResult = useMemo(() => {
+    if (viewMode !== 'PYTHON') return null;
+    return parsePythonToBlocks(pythonDraft);
+  }, [viewMode, pythonDraft]);
+
+  const parsedPythonBlockCount = pythonParseResult
+    ? countTotalBlocks(
+        pythonParseResult.mainBlocks,
+        pythonParseResult.f1Blocks,
+        pythonParseResult.f2Blocks
+      )
+    : 0;
+
+  const handleCopyPython = () => {
+    const code = viewMode === 'PYTHON' && pythonDraft ? pythonDraft : pythonCode;
+    try {
+      navigator.clipboard?.writeText(code)?.catch(() => {});
+    } catch {}
+    sounds.playClick();
+    setCopiedPython(true);
+    setTimeout(() => setCopiedPython(false), 2000);
+  };
+
+  const handleInsertPythonSnippet = (snippet: string) => {
+    if (isSimulating) return;
+    sounds.playClick();
+    setIsEditingPython(true);
+    const el = pythonEditorRef.current;
+    if (!el) {
+      setPythonDraft((prev) => `${prev}${prev.endsWith('\n') || !prev ? '' : '\n'}    ${snippet}`);
+      return;
+    }
+    const start = el.selectionStart ?? pythonDraft.length;
+    const end = el.selectionEnd ?? pythonDraft.length;
+    const before = pythonDraft.slice(0, start);
+    const after = pythonDraft.slice(end);
+    const nextVal = `${before}${snippet}${after}`;
+    setPythonDraft(nextVal);
+    requestAnimationFrame(() => {
+      el.focus();
+      const cursor = start + snippet.length;
+      el.setSelectionRange(cursor, cursor);
+    });
+  };
+
+  const handleApplyPythonToBlocks = (alsoRun = false) => {
+    if (!pythonParseResult || !pythonParseResult.ok || isSimulating) return;
+    sounds.playStep();
+    const prog = {
+      main: pythonParseResult.mainBlocks,
+      f1: pythonParseResult.f1Blocks,
+      f2: pythonParseResult.f2Blocks,
+    };
+    if (alsoRun && onRunPythonProgram) {
+      setIsEditingPython(false);
+      onRunPythonProgram(prog);
+      showNotice('Menjalankan program Python!');
+      return;
+    }
+    if (onApplyPythonProgram) {
+      onApplyPythonProgram(prog);
+    } else {
+      setMainBlocks(prog.main);
+      setF1Blocks(prog.f1);
+      setF2Blocks(prog.f2);
+    }
+    setIsEditingPython(false);
+    showNotice('Kode Python diterapkan ke balok!');
+    if (alsoRun && onRunCode) {
+      onRunCode();
+    }
+  };
 
   const availablePaletteItems = useMemo<PaletteItemDef[]>(() => {
     const items: PaletteItemDef[] = [];
@@ -950,6 +1105,33 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {viewMode === 'BLOCKS' && (onUndo || onRedo) && (
+            <div className="flex items-center gap-0.5 bg-slate-900 border border-slate-800 rounded-lg p-0.5">
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onUndo?.();
+                }}
+                disabled={isSimulating || !canUndo}
+                className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                title="Urungkan langkah terakhir (Ctrl+Z)"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onRedo?.();
+                }}
+                disabled={isSimulating || !canRedo}
+                className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
+                title="Ulangi langkah yang dibatalkan (Ctrl+Y)"
+              >
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {onLoadStarterCode && (
             <button
               onClick={() => {
@@ -981,26 +1163,119 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
 
       {/* Main Workspace Body */}
       {viewMode === 'PYTHON' ? (
-        <div className="flex-1 flex flex-col p-3 sm:p-4 overflow-hidden bg-slate-950">
-          <div className="flex items-center justify-between mb-2 gap-2">
+        <div className="flex-1 flex flex-col p-3 sm:p-4 overflow-hidden bg-slate-950 min-h-0">
+          <div className="flex flex-wrap items-center justify-between mb-2 gap-2 shrink-0">
             <span className="text-xs text-amber-400 font-bold flex items-center gap-1.5 truncate">
               <Code2 className="w-4 h-4 shrink-0" />
-              <span className="truncate">Sintaks Python 3</span>
+              <span className="truncate">Editor Python 3 Interaktif</span>
             </span>
-            <button
-              onClick={handleCopyPython}
-              className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors font-medium shrink-0"
-            >
-              {copiedPython ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedPython ? 'Tersalin!' : 'Salin Python'}</span>
-            </button>
+
+            <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+              {isEditingPython && (
+                <button
+                  onClick={() => {
+                    sounds.playClick();
+                    setIsEditingPython(false);
+                    setPythonDraft(pythonCode);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors font-medium whitespace-nowrap"
+                  title="Kembalikan teks Python mengikuti susunan balok"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleCopyPython}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors font-medium whitespace-nowrap"
+              >
+                {copiedPython ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedPython ? 'Tersalin!' : 'Salin'}</span>
+              </button>
+
+              <button
+                onClick={() => handleApplyPythonToBlocks(false)}
+                disabled={isSimulating || !pythonParseResult?.ok}
+                className="flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs bg-cyan-950 hover:bg-cyan-900 border border-cyan-600/60 text-cyan-200 rounded-lg transition-colors font-semibold disabled:opacity-40 whitespace-nowrap"
+                title="Terjemahkan kode Python di bawah menjadi Balok Visual"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Terapkan ke Balok</span>
+              </button>
+
+              {onRunCode && (
+                <button
+                  onClick={() => handleApplyPythonToBlocks(true)}
+                  disabled={isSimulating || !pythonParseResult?.ok}
+                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 rounded-lg transition-colors font-bold disabled:opacity-40 whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Jalankan Python</span>
+                </button>
+              )}
+            </div>
           </div>
-          <pre className="flex-1 p-3.5 bg-slate-900 border border-slate-800 rounded-xl font-mono text-xs text-cyan-300 overflow-auto whitespace-pre leading-relaxed select-text shadow-inner">
-            {pythonCode}
-          </pre>
-          <p className="mt-2 text-[11px] text-slate-400">
-            Balok koding visual yang kamu rangkai otomatis diterjemahkan menjadi kode Python standar.
-          </p>
+
+          {/* Quick Python Syntax Chips */}
+          <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar pb-0.5 shrink-0">
+            {[
+              'robot.maju()',
+              'robot.putar_kiri()',
+              'robot.putar_kanan()',
+              'robot.lompat()',
+              'robot.ambil_kristal()',
+              'for i in range(3):',
+              'if robot.sensor_ubin() == "BIRU":',
+              'if not robot.sensor_depan_terhalang():',
+              ...(level.allowF1 ? ['fungsi_f1()'] : []),
+            ].map((snippet) => (
+              <button
+                key={snippet}
+                type="button"
+                onClick={() => handleInsertPythonSnippet(snippet)}
+                disabled={isSimulating}
+                className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-mono text-cyan-300 whitespace-nowrap shrink-0 disabled:opacity-40"
+              >
+                + {snippet}
+              </button>
+            ))}
+          </div>
+
+          <textarea
+            ref={pythonEditorRef}
+            value={pythonDraft}
+            onChange={(e) => {
+              setIsEditingPython(true);
+              setPythonDraft(e.target.value);
+            }}
+            spellCheck={false}
+            disabled={isSimulating}
+            className="flex-1 w-full p-3.5 bg-slate-900 border border-slate-800 focus:border-cyan-500 focus:outline-none rounded-xl font-mono text-xs text-cyan-200 leading-relaxed resize-none shadow-inner"
+            placeholder="Tulis perintah Python di sini, misalnya:&#10;def main():&#10;    robot.maju()&#10;    robot.ambil_kristal()"
+          />
+
+          {/* Live Validation Status */}
+          <div className="mt-2 shrink-0">
+            {pythonParseResult && !pythonParseResult.ok ? (
+              <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-[11px] text-rose-200 max-h-24 overflow-y-auto space-y-1">
+                {pythonParseResult.errors.slice(0, 3).map((err, i) => (
+                  <div key={i} className="flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="font-mono">Baris {err.line}:</strong> {err.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="flex items-center justify-between text-[11px] text-slate-400 gap-2">
+                <span className="text-emerald-300 font-medium">
+                  Sintaks valid ({parsedPythonBlockCount} balok terdeteksi). Edit langsung kode lalu klik Terapkan / Jalankan!
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         /* Desktop: Side-by-side (Left Palette 5 cols + Right Sequence 7 cols)
@@ -1217,8 +1492,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                         onAdjustVarValue={handleAdjustVarValue}
                         onCycleVarOperator={handleCycleVarOperator}
                         onToggleColor={handleToggleColor}
+                        onToggleNegate={handleToggleNegate}
                         onAddChild={handleAddChildCommand}
                         onToggleElseBranch={handleToggleElseBranch}
+                        draggingBlockId={draggingBlockId}
+                        dragOverBlockId={dragOverBlockId}
+                        onDragStartBlock={handleDragStartBlock}
+                        onDragOverBlock={handleDragOverBlock}
+                        onDropOnBlock={handleDropOnBlock}
+                        onDragEndBlock={handleDragEndBlock}
                         activeExecutingBlockId={activeExecutingBlockId}
                         activeContainerId={activeContainerId}
                         activeContainerBranch={activeContainerBranch}
@@ -1293,8 +1575,15 @@ interface BlockCardProps {
   onAdjustVarValue: (id: string, delta: number) => void;
   onCycleVarOperator: (id: string) => void;
   onToggleColor: (id: string) => void;
+  onToggleNegate: (id: string) => void;
   onAddChild: (parentId: string, type: CommandType, branch?: 'THEN' | 'ELSE') => void;
   onToggleElseBranch: (id: string, enable: boolean) => void;
+  draggingBlockId: string | null;
+  dragOverBlockId: string | null;
+  onDragStartBlock: (id: string) => void;
+  onDragOverBlock: (e: React.DragEvent, targetId: string) => void;
+  onDropOnBlock: (e: React.DragEvent, targetId: string) => void;
+  onDragEndBlock: () => void;
   activeExecutingBlockId?: string;
   activeContainerId: string | null;
   activeContainerBranch: 'THEN' | 'ELSE';
@@ -1337,8 +1626,15 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   onAdjustVarValue,
   onCycleVarOperator,
   onToggleColor,
+  onToggleNegate,
   onAddChild,
   onToggleElseBranch,
+  draggingBlockId,
+  dragOverBlockId,
+  onDragStartBlock,
+  onDragOverBlock,
+  onDropOnBlock,
+  onDragEndBlock,
   activeExecutingBlockId,
   activeContainerId,
   activeContainerBranch,
@@ -1412,12 +1708,16 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
       label = `Ubah ${block.varName || 'baterai'} (${block.varDelta ?? -1})`;
       bgStyle = 'bg-teal-600 border-teal-400/40 text-white';
       break;
-    case 'IF_COLOR':
-      label = `Jika di Ubin ${block.conditionColor === 'BLUE' ? 'Biru' : 'Kuning'}`;
+    case 'IF_COLOR': {
+      const colName = block.conditionColor === 'BLUE' ? 'Biru' : 'Kuning';
+      label = block.negateCondition ? `Jika BUKAN di Ubin ${colName}` : `Jika di Ubin ${colName}`;
       bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
       break;
+    }
     case 'IF_OBSTACLE':
-      label = 'Jika Ada Halangan di Depan';
+      label = block.negateCondition
+        ? 'Jika TIDAK Ada Halangan di Depan'
+        : 'Jika Ada Halangan di Depan';
       bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
       break;
     case 'CALL_F1':
@@ -1445,7 +1745,31 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   return (
     <div
       data-block-id={block.id}
+      draggable={!isSimulating}
+      onDragStart={(e) => {
+        e.stopPropagation();
+        e.dataTransfer.effectAllowed = 'move';
+        onDragStartBlock(block.id);
+      }}
+      onDragOver={(e) => {
+        e.stopPropagation();
+        onDragOverBlock(e, block.id);
+      }}
+      onDrop={(e) => {
+        e.stopPropagation();
+        onDropOnBlock(e, block.id);
+      }}
+      onDragEnd={(e) => {
+        e.stopPropagation();
+        onDragEndBlock();
+      }}
       className={`relative rounded-xl border px-2.5 py-2 transition-all shadow-sm ${bgStyle} ${
+        draggingBlockId === block.id ? 'opacity-50 scale-[0.98]' : ''
+      } ${
+        dragOverBlockId === block.id && draggingBlockId !== block.id
+          ? 'ring-2 ring-emerald-300 translate-y-0.5'
+          : ''
+      } ${
         isActive
           ? 'ring-4 ring-yellow-400 shadow-yellow-500/40 z-10'
           : isTargeted
@@ -1457,7 +1781,15 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
     >
       {/* Top Header of the Block */}
       <div className="flex items-center justify-between gap-1.5 flex-wrap">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {!isSimulating && (
+            <span
+              className="text-white/55 hover:text-white cursor-grab active:cursor-grabbing shrink-0"
+              title="Seret untuk menukar urutan balok sejajar"
+            >
+              <GripVertical className="w-3.5 h-3.5" />
+            </span>
+          )}
           <span className="w-5 h-5 rounded-full bg-black/30 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums shrink-0">
             {index + 1}
           </span>
@@ -1534,6 +1866,21 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
               className="text-[11px] sm:text-[10px] font-bold px-2 py-1 bg-black/30 rounded-lg mr-0.5 hover:bg-black/50 transition-colors"
             >
               {block.conditionColor === 'BLUE' ? 'Ubin Biru' : 'Ubin Kuning'}
+            </button>
+          )}
+
+          {(isIfColor || isIfObstacle) && (
+            <button
+              onClick={() => onToggleNegate(block.id)}
+              disabled={isSimulating}
+              className={`text-[10px] font-bold px-2 py-1 rounded-lg mr-0.5 transition-colors ${
+                block.negateCondition
+                  ? 'bg-rose-900/90 text-rose-100 border border-rose-300/60'
+                  : 'bg-black/30 text-white/90 hover:bg-black/50'
+              }`}
+              title="Aktifkan/Matikan logika NOT (Bukan / !=)"
+            >
+              {block.negateCondition ? 'NOT (!=)' : 'NOT'}
             </button>
           )}
 
@@ -1667,8 +2014,15 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     onAdjustVarValue={onAdjustVarValue}
                     onCycleVarOperator={onCycleVarOperator}
                     onToggleColor={onToggleColor}
+                    onToggleNegate={onToggleNegate}
                     onAddChild={onAddChild}
                     onToggleElseBranch={onToggleElseBranch}
+                    draggingBlockId={draggingBlockId}
+                    dragOverBlockId={dragOverBlockId}
+                    onDragStartBlock={onDragStartBlock}
+                    onDragOverBlock={onDragOverBlock}
+                    onDropOnBlock={onDropOnBlock}
+                    onDragEndBlock={onDragEndBlock}
                     activeExecutingBlockId={activeExecutingBlockId}
                     activeContainerId={activeContainerId}
                     activeContainerBranch={activeContainerBranch}
@@ -1766,8 +2120,15 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     onAdjustVarValue={onAdjustVarValue}
                     onCycleVarOperator={onCycleVarOperator}
                     onToggleColor={onToggleColor}
+                    onToggleNegate={onToggleNegate}
                     onAddChild={onAddChild}
                     onToggleElseBranch={onToggleElseBranch}
+                    draggingBlockId={draggingBlockId}
+                    dragOverBlockId={dragOverBlockId}
+                    onDragStartBlock={onDragStartBlock}
+                    onDragOverBlock={onDragOverBlock}
+                    onDropOnBlock={onDropOnBlock}
+                    onDragEndBlock={onDragEndBlock}
                     activeExecutingBlockId={activeExecutingBlockId}
                     activeContainerId={activeContainerId}
                     activeContainerBranch={activeContainerBranch}

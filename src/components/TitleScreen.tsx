@@ -1,15 +1,20 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { sounds } from '../utils/audio';
 import { OdibotMascot } from './OdibotMascot';
+import { TitleCodingWallpaper } from './TitleCodingWallpaper';
+import { PWAInstallButton } from './PWAInstallButton';
+import { getTitleBackgroundTheme } from '../utils/titleThemes';
 import { RobotSkinId } from '../types/game';
 import {
   loadConceptModal,
+  loadCurriculumModal,
   loadGameSession,
   loadGoogleCloudSyncModal,
   loadGuideModal,
   loadLeaderboardModal,
   loadLevelSelectModal,
   loadSandboxEditor,
+  loadSettingsModal,
   loadSkinSelectorModal,
   prefetchIdleChunks,
 } from '../utils/preload';
@@ -27,6 +32,10 @@ import {
   CheckCircle2,
   Award,
   Trophy,
+  GraduationCap,
+  Calendar,
+  SlidersHorizontal,
+  Flame,
 } from 'lucide-react';
 
 interface TitleScreenProps {
@@ -35,6 +44,9 @@ interface TitleScreenProps {
   onOpenDebugMode: () => void;
   onOpenSandbox: () => void;
   onOpenConceptGuide: () => void;
+  onOpenCurriculum?: () => void;
+  onOpenDailyChallenge?: () => void;
+  onOpenSettings?: () => void;
   onOpenGuide?: () => void;
   onOpenGoogleLogin?: () => void;
   onOpenLeaderboard?: () => void;
@@ -50,8 +62,12 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   completedCount: number;
   totalLevels: number;
+  totalStars?: number;
   unlockedBadgesCount?: number;
   totalBadgesCount?: number;
+  dailyCompletedToday?: boolean;
+  dailyStreak?: number;
+  uiLanguage?: 'id' | 'en';
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
@@ -60,6 +76,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onOpenDebugMode,
   onOpenSandbox,
   onOpenConceptGuide,
+  onOpenCurriculum,
+  onOpenDailyChallenge,
+  onOpenSettings,
   onOpenGuide,
   onOpenGoogleLogin,
   onOpenLeaderboard,
@@ -70,27 +89,59 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onToggleMute,
   completedCount,
   totalLevels,
+  totalStars = 0,
   unlockedBadgesCount = 0,
   totalBadgesCount = 10,
+  dailyCompletedToday = false,
+  dailyStreak = 0,
+  uiLanguage = 'id',
 }) => {
+  const isEn = uiLanguage === 'en';
   useEffect(() => {
     prefetchIdleChunks();
   }, []);
 
+  const bgTheme = useMemo(
+    () =>
+      getTitleBackgroundTheme({
+        completedCount,
+        totalStars,
+        unlockedBadgesCount,
+      }),
+    [completedCount, totalStars, unlockedBadgesCount]
+  );
+
   return (
-    <div className="relative w-full min-h-[100dvh] md:h-[100dvh] bg-[#070B14] text-slate-100 flex flex-col justify-between overflow-y-auto md:overflow-hidden select-none">
-      {/* Background ambient cosmic glow */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(6,182,212,0.22),transparent)] pointer-events-none" />
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_80%_90%,rgba(139,92,246,0.18),transparent)] pointer-events-none" />
+    <div
+      className="relative w-full min-h-[100dvh] md:h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto md:overflow-hidden select-none transition-colors duration-700"
+      style={{ backgroundColor: bgTheme.baseBg }}
+    >
+      {/* Dynamic progression ambient cosmic glows */}
+      <div
+        className="absolute inset-0 pointer-events-none transition-all duration-700"
+        style={{
+          backgroundImage: `radial-gradient(ellipse 80% 60% at 50% -10%, ${bgTheme.topGlowColor}, transparent)`,
+        }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none transition-all duration-700"
+        style={{
+          backgroundImage: `radial-gradient(ellipse 60% 50% at 80% 90%, ${bgTheme.bottomGlowColor}, transparent)`,
+        }}
+      />
 
       {/* Decorative stars */}
       <div className="absolute inset-0 opacity-40 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] pointer-events-none" />
+
+      {/* Animated progression coding wallpaper (circuits, shooting stars, code streams) */}
+      <TitleCodingWallpaper theme={bgTheme} />
 
       {/* Top Bar Status & Audio Toggle */}
       <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800/80 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
+            data-no-click-sound="true"
             onClick={() => sounds.playRobotGreet()}
             title="Klik untuk mendengar suara robot Odibot!"
             className="shrink-0 rounded-2xl active:scale-95 transition-transform cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400/70"
@@ -102,12 +153,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               Odibot Adventure
             </h1>
             <p className="text-[11px] text-slate-400 truncate">
-              Dasar Koding dan Kecerdasan Artifisial (KA) <span aria-hidden="true">·</span> <span className="font-mono text-cyan-400">{completedCount}/{totalLevels}</span> Misi
+              Dasar Koding dan Kecerdasan Artifisial (KA) <span aria-hidden="true">·</span> <span className="font-mono text-cyan-400">{completedCount}/{totalLevels}</span> Misi <span className="hidden md:inline" aria-hidden="true">·</span> <span className="hidden md:inline text-slate-300">Tema {bgTheme.name}</span>
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <PWAInstallButton compact />
+
+          {/* CP & ATP Kurikulum Merdeka Button */}
+          {onOpenCurriculum && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenCurriculum();
+              }}
+              onMouseEnter={() => void loadCurriculumModal()}
+              onTouchStart={() => void loadCurriculumModal()}
+              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/45 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              title="CP & ATP Koding (Kurikulum Merdeka) & Mode Guru"
+            >
+              <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="hidden lg:inline">{isEn ? 'Curriculum' : 'CP & ATP'}</span>
+            </button>
+          )}
+
           {/* Profil, Lencana Prestasi & Google Cloud Button */}
           {onOpenGoogleLogin && (
             <button
@@ -117,7 +187,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => void loadGoogleCloudSyncModal()}
               onTouchStart={() => void loadGoogleCloudSyncModal()}
-              className={`flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 userProfile
                   ? 'bg-slate-900/90 border-emerald-500/50 text-emerald-300 hover:border-emerald-400'
                   : 'bg-slate-900 hover:bg-slate-800 text-amber-200 border-amber-500/45 shadow-sm'
@@ -129,7 +199,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   <div className="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-[10px] font-bold">
                     {userProfile.displayName ? userProfile.displayName.charAt(0) : 'G'}
                   </div>
-                  <span className="max-w-[96px] truncate hidden sm:inline">{userProfile.displayName}</span>
+                  <span className="max-w-[90px] truncate hidden xl:inline">{userProfile.displayName}</span>
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold">
                     <Award className="w-3 h-3" />
                     {unlockedBadgesCount}/{totalBadgesCount}
@@ -138,8 +208,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 </>
               ) : (
                 <>
-                  <Award className="w-4 h-4 text-amber-400" />
-                  <span className="hidden sm:inline">Profil</span>
+                  <Award className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="hidden xl:inline">{isEn ? 'Profile' : 'Profil'}</span>
                   <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold">
                     {unlockedBadgesCount}/{totalBadgesCount}
                   </span>
@@ -157,11 +227,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => void loadLeaderboardModal()}
               onTouchStart={() => void loadLeaderboardModal()}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-500/45 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors"
+              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-500/45 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
               title="Papan Peringkat Odibot (Firebase)"
             >
-              <Trophy className="w-4 h-4 text-amber-400" />
-              <span className="hidden sm:inline">Peringkat</span>
+              <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="hidden lg:inline">{isEn ? 'Ranking' : 'Peringkat'}</span>
             </button>
           )}
 
@@ -174,11 +244,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => void loadGuideModal()}
               onTouchStart={() => void loadGuideModal()}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors"
+              className="hidden sm:flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
               title="Panduan Menggunakan Odibot"
             >
-              <BookMarked className="w-4 h-4 text-cyan-400" />
-              <span>Panduan</span>
+              <BookMarked className="w-4 h-4 text-cyan-400 shrink-0" />
+              <span className="hidden lg:inline">{isEn ? 'Guide' : 'Panduan'}</span>
             </button>
           )}
 
@@ -191,11 +261,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => void loadSkinSelectorModal()}
               onTouchStart={() => void loadSkinSelectorModal()}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-purple-500/40 rounded-xl text-xs font-semibold text-purple-200 hover:text-white transition-colors"
+              className="flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-purple-500/40 rounded-xl text-xs font-semibold text-purple-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
               title="Bengkel Kostum Robot Odibot"
             >
-              <Palette className="w-4 h-4 text-pink-400" />
-              <span className="hidden sm:inline">Kostum</span>
+              <Palette className="w-4 h-4 text-pink-400 shrink-0" />
+              <span className="hidden lg:inline">{isEn ? 'Costume' : 'Kostum'}</span>
+            </button>
+          )}
+
+          {/* Audio & Accessibility Settings */}
+          {onOpenSettings && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenSettings();
+              }}
+              onMouseEnter={() => void loadSettingsModal()}
+              onTouchStart={() => void loadSettingsModal()}
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
+              title={isEn ? 'Audio & Accessibility Settings' : 'Pengaturan Audio, BGM & Aksesibilitas'}
+            >
+              <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
             </button>
           )}
 
@@ -204,7 +290,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               sounds.playClick();
               onToggleMute();
             }}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
             title={isMuted ? 'Nyalakan Suara' : 'Matikan Suara'}
           >
             {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
@@ -230,6 +316,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
           />
           <button
             type="button"
+            data-no-click-sound="true"
             onClick={(e) => {
               e.stopPropagation();
               sounds.playRobotGreet();
@@ -262,12 +349,24 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </text>
           </svg>
           <p className="text-xs sm:text-base text-slate-300 max-w-xl mx-auto mt-1 leading-relaxed px-2">
-            Taklukkan {totalLevels} misi koding bertingkat dari <span className="text-emerald-400 font-semibold">Mudah</span> hingga <span className="text-purple-400 font-semibold">Master</span> langsung dari HP maupun komputer.
+            {isEn ? (
+              <>
+                Conquer {totalLevels} coding missions from{' '}
+                <span className="text-emerald-400 font-semibold">Easy</span> to{' '}
+                <span className="text-purple-400 font-semibold">Master</span> on mobile or desktop.
+              </>
+            ) : (
+              <>
+                Taklukkan {totalLevels} misi koding bertingkat dari{' '}
+                <span className="text-emerald-400 font-semibold">Mudah</span> hingga{' '}
+                <span className="text-purple-400 font-semibold">Master</span> langsung dari HP maupun komputer.
+              </>
+            )}
           </p>
         </div>
 
-        {/* Primary Start CTA Button */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 w-full max-w-md justify-center mt-2">
+        {/* Primary Start CTA Buttons */}
+        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full max-w-2xl justify-center mt-2">
           <button
             onClick={() => {
               sounds.playClick();
@@ -275,10 +374,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             }}
             onMouseEnter={() => void loadGameSession()}
             onTouchStart={() => void loadGameSession()}
-            className="w-full sm:w-auto min-h-[48px] px-8 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold font-display text-base rounded-xl shadow-lg shadow-cyan-500/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            className="w-full sm:w-auto min-h-[48px] px-7 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold font-display text-base rounded-xl shadow-lg shadow-cyan-500/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
           >
-            <Play className="w-5 h-5 fill-current" />
-            <span>Mulai Misi Koding</span>
+            <Play className="w-5 h-5 fill-current shrink-0" />
+            <span>{isEn ? 'Start Coding Mission' : 'Mulai Misi Koding'}</span>
           </button>
 
           <button
@@ -294,15 +393,43 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               void loadGameSession();
               void loadLevelSelectModal();
             }}
-            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl font-medium text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl font-medium text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
           >
-            <Compass className="w-4 h-4 text-cyan-400" />
-            <span>Pilih Dari {totalLevels} Misi</span>
+            <Compass className="w-4 h-4 text-cyan-400 shrink-0" />
+            <span>{isEn ? `Select ${totalLevels} Missions` : `Pilih Dari ${totalLevels} Misi`}</span>
           </button>
+
+          {onOpenDailyChallenge && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenDailyChallenge();
+              }}
+              onMouseEnter={() => void loadGameSession()}
+              onTouchStart={() => void loadGameSession()}
+              className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 border ${
+                dailyCompletedToday
+                  ? 'bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-200 border-emerald-500/50'
+                  : 'bg-amber-950/70 hover:bg-amber-900/80 text-amber-200 border-amber-500/50'
+              }`}
+              title="Tantangan harian acak deterministik yang selalu bisa diselesaikan"
+            >
+              {dailyStreak > 0 ? (
+                <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+              ) : (
+                <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+              )}
+              <span>
+                {isEn ? 'Daily Challenge' : 'Tantangan Harian'}
+                {dailyCompletedToday ? ' ✓' : ''}
+                {dailyStreak > 0 ? ` (${dailyStreak}d)` : ''}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Secondary Educational Modes */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 w-full max-w-2xl mt-4 sm:mt-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full max-w-4xl mt-4 sm:mt-5">
           <button
             onClick={() => {
               sounds.playClick();
@@ -317,7 +444,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
-                Materi Konsep Koding
+                {isEn ? 'Coding Concepts' : 'Materi Konsep Koding'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
                 Variabel, Loop, List, &amp; Prosedur
@@ -339,10 +466,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white group-hover:text-rose-300 transition-colors">
-                Detektif Bug (10 Level)
+                {isEn ? 'Bug Detective (10 Lv)' : 'Detektif Bug (10 Level)'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Perbaiki baris kode yang rusak
+                {isEn ? 'Fix broken code lines' : 'Perbaiki baris kode yang rusak'}
               </div>
             </div>
           </button>
@@ -367,13 +494,37 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-bold text-white group-hover:text-amber-300 transition-colors">
-                Studio Sandbox
+                {isEn ? 'Sandbox Studio' : 'Studio Sandbox'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Rancang labirin peta sendiri
+                {isEn ? 'Design & share custom maps' : 'Rancang & bagikan peta sendiri'}
               </div>
             </div>
           </button>
+
+          {onOpenCurriculum && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenCurriculum();
+              }}
+              onMouseEnter={() => void loadCurriculumModal()}
+              onTouchStart={() => void loadCurriculumModal()}
+              className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-emerald-900/40 hover:border-emerald-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
+            >
+              <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white group-hover:text-emerald-300 transition-colors">
+                  {isEn ? 'CP & ATP + Class Mode' : 'CP & ATP + Mode Kelas'}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {isEn ? 'Phase C/D/E & CSV/HTML Report' : 'Fase C/D/E, Paket Kelas & Rapor'}
+                </div>
+              </div>
+            </button>
+          )}
         </div>
       </main>
 

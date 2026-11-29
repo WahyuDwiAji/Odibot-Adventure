@@ -19,15 +19,23 @@ import { countTotalBlocks, blocksToPython, getLevelThresholds } from '../utils/c
 import { sounds } from '../utils/audio';
 import {
   loadConceptModal,
+  loadCurriculumModal,
   loadGoogleCloudSyncModal,
   loadGuideModal,
   loadHintModal,
+  loadInteractiveCodingTutorialModal,
   loadLeaderboardModal,
   loadLevelSelectModal,
   loadSandboxEditor,
+  loadSettingsModal,
   loadSkinSelectorModal,
   prefetchPlayingModals,
 } from '../utils/preload';
+import {
+  generateDailyChallengeLevel,
+  getTodayDateKey,
+  recordDailyCompletion,
+} from '../utils/dailyChallenge';
 import { syncProgressIfSignedIn } from '../services/cloudSyncLoader';
 
 import { IsometricCanvas } from './IsometricCanvas';
@@ -36,6 +44,7 @@ import { ConceptBar } from './ConceptBar';
 import { CyberTerminalInspector } from './CyberTerminalInspector';
 import { MissionWalkthrough } from './MissionWalkthrough';
 import { FeatureGuideOverlay } from './FeatureGuideOverlay';
+import type { TutorialEntryContext } from './InteractiveCodingTutorialModal';
 import { VictoryParticlesCanvas } from './VictoryParticlesCanvas';
 import {
   FeatureGuideDefinition,
@@ -47,6 +56,7 @@ const VictoryModal = lazy(loadVictoryModalFromPreload);
 const LevelSelectModal = lazy(loadLevelSelectModal);
 const HintModal = lazy(loadHintModal);
 const SandboxEditor = lazy(loadSandboxEditor);
+const InteractiveCodingTutorialModal = lazy(loadInteractiveCodingTutorialModal);
 const LevelTipsModal = lazy(() =>
   import('./LevelTipsModal').then((m) => ({ default: m.LevelTipsModal }))
 );
@@ -83,9 +93,99 @@ import {
   Code2,
   Award,
   Trophy,
+  GraduationCap,
+  SlidersHorizontal,
 } from 'lucide-react';
 
-export type GameLaunchMode = 'DEFAULT' | 'LEVEL_SELECT' | 'DEBUG' | 'SANDBOX';
+export type GameLaunchMode =
+  | 'DEFAULT'
+  | 'LEVEL_SELECT'
+  | 'DEBUG'
+  | 'SANDBOX'
+  | 'DAILY'
+  | 'LEVEL_ID';
+
+interface ProgramSnapshot {
+  main: BlockCommand[];
+  f1: BlockCommand[];
+  f2: BlockCommand[];
+}
+
+const DRAFT_STORAGE_KEY = 'kodibot_drafts_v1';
+
+interface StoredDraftEntry {
+  main: BlockCommand[];
+  f1: BlockCommand[];
+  f2: BlockCommand[];
+  updatedAt: number;
+}
+
+function cloneBlockList(list: BlockCommand[]): BlockCommand[] {
+  return list.map((b) => ({
+    ...b,
+    children: b.children ? cloneBlockList(b.children) : undefined,
+    elseChildren: b.elseChildren ? cloneBlockList(b.elseChildren) : undefined,
+  }));
+}
+
+function cloneProgramSnapshot(
+  main: BlockCommand[],
+  f1: BlockCommand[],
+  f2: BlockCommand[]
+): ProgramSnapshot {
+  return {
+    main: cloneBlockList(main),
+    f1: cloneBlockList(f1),
+    f2: cloneBlockList(f2),
+  };
+}
+
+function loadLevelDraft(levelId: string): ProgramSnapshot | null {
+  if (levelId.startsWith('sandbox-')) return null;
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, StoredDraftEntry>;
+    const entry = parsed?.[levelId];
+    if (!entry || !Array.isArray(entry.main)) return null;
+    return {
+      main: cloneBlockList(entry.main),
+      f1: Array.isArray(entry.f1) ? cloneBlockList(entry.f1) : [],
+      f2: Array.isArray(entry.f2) ? cloneBlockList(entry.f2) : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveLevelDraft(levelId: string, prog: ProgramSnapshot): void {
+  if (levelId.startsWith('sandbox-')) return;
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    const parsed: Record<string, StoredDraftEntry> = raw ? JSON.parse(raw) : {};
+    const total = prog.main.length + prog.f1.length + prog.f2.length;
+    if (total === 0) {
+      delete parsed[levelId];
+    } else {
+      parsed[levelId] = {
+        main: prog.main,
+        f1: prog.f1,
+        f2: prog.f2,
+        updatedAt: Date.now(),
+      };
+    }
+    const keys = Object.keys(parsed);
+    if (keys.length > 35) {
+      keys
+        .sort((a, b) => (parsed[a]?.updatedAt || 0) - (parsed[b]?.updatedAt || 0))
+        .slice(0, keys.length - 35)
+        .forEach((k) => {
+          delete parsed[k];
+        });
+    }
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(parsed));
+  } catch {}
+}
 
 interface GameSessionProps {
   progress: UserProgress;
@@ -94,6 +194,9 @@ interface GameSessionProps {
   onToggleMute: () => void;
   onBackToTitle: () => void;
   onOpenConceptModal: (topic?: string) => void;
+  onOpenCurriculum?: () => void;
+  onOpenSettings?: () => void;
+  onDailyChallengeCompleted?: () => void;
   onOpenGuide: () => void;
   onOpenGoogleSync: () => void;
   onOpenLeaderboard: () => void;
@@ -101,6 +204,7 @@ interface GameSessionProps {
   externalModalOpen: boolean;
   launchMode: GameLaunchMode;
   launchNonce: number;
+  launchTargetLevelId?: string;
   walkthroughReplayNonce: number;
 }
 
@@ -120,6 +224,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
   onToggleMute,
   onBackToTitle,
   onOpenConceptModal,
+  onOpenCurriculum,
+  onOpenSettings,
+  onDailyChallengeCompleted,
   onOpenGuide,
   onOpenGoogleSync,
   onOpenLeaderboard,
@@ -127,6 +234,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
   externalModalOpen,
   launchMode,
   launchNonce,
+  launchTargetLevelId,
   walkthroughReplayNonce,
 }) => {
   const [currentLevel, setCurrentLevel] = useState<LevelDefinition>(ALL_LEVELS[0]);
@@ -147,10 +255,61 @@ export const GameSession: React.FC<GameSessionProps> = ({
   const [currentVariables, setCurrentVariables] = useState<Record<string, number>>({});
   const [currentLists, setCurrentLists] = useState<Record<string, string[]>>({});
 
-  // Coding blocks
+  // Coding blocks + Undo/Redo History + Draft Auto-Save refs
   const [mainBlocks, setMainBlocks] = useState<BlockCommand[]>([]);
   const [f1Blocks, setF1Blocks] = useState<BlockCommand[]>([]);
   const [f2Blocks, setF2Blocks] = useState<BlockCommand[]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+
+  const historyRef = useRef<ProgramSnapshot[]>([{ main: [], f1: [], f2: [] }]);
+  const historyIndexRef = useRef<number>(0);
+  const lastSerializedHistoryRef = useRef<string>(
+    JSON.stringify({ main: [], f1: [], f2: [] })
+  );
+  const skipHistoryRecordRef = useRef<boolean>(false);
+  const hydratedLevelIdRef = useRef<string | null>(null);
+  const lastRunBlockCountRef = useRef<number | null>(null);
+
+  const resetHistoryWith = useCallback(
+    (main: BlockCommand[], f1: BlockCommand[], f2: BlockCommand[]) => {
+      const snap = cloneProgramSnapshot(main, f1, f2);
+      historyRef.current = [snap];
+      historyIndexRef.current = 0;
+      lastSerializedHistoryRef.current = JSON.stringify(snap);
+      skipHistoryRecordRef.current = true;
+      setCanUndo(false);
+      setCanRedo(false);
+    },
+    []
+  );
+
+  // Track edits in Undo/Redo stack & auto-save level drafts
+  useEffect(() => {
+    const snap = cloneProgramSnapshot(mainBlocks, f1Blocks, f2Blocks);
+    const serialized = JSON.stringify(snap);
+
+    if (skipHistoryRecordRef.current) {
+      skipHistoryRecordRef.current = false;
+    } else if (serialized !== lastSerializedHistoryRef.current) {
+      const sliced = historyRef.current.slice(0, historyIndexRef.current + 1);
+      sliced.push(snap);
+      if (sliced.length > 40) {
+        sliced.shift();
+      }
+      historyRef.current = sliced;
+      historyIndexRef.current = sliced.length - 1;
+      lastSerializedHistoryRef.current = serialized;
+      setCanUndo(historyIndexRef.current > 0);
+      setCanRedo(false);
+    }
+
+    if (hydratedLevelIdRef.current !== currentLevel.id) return;
+    const timer = setTimeout(() => {
+      saveLevelDraft(currentLevel.id, snap);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [currentLevel.id, mainBlocks, f1Blocks, f2Blocks]);
 
   // Simulation state
   const [isSimulating, setIsSimulating] = useState(false);
@@ -213,6 +372,24 @@ export const GameSession: React.FC<GameSessionProps> = ({
   });
   const [activeFeatureGuides, setActiveFeatureGuides] = useState<FeatureGuideDefinition[]>([]);
 
+  // Interactive Coding Tutorial (auto-triggered on first Sandbox open or first new mission entry)
+  const [missionTutorialDone, setMissionTutorialDone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('odibot_interactive_tutorial_mission_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [sandboxTutorialDone, setSandboxTutorialDone] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('odibot_interactive_tutorial_sandbox_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [interactiveTutorialContext, setInteractiveTutorialContext] =
+    useState<TutorialEntryContext | null>(null);
+
   // Cyber Terminal Execution History
   const [executionHistory, setExecutionHistory] = useState<ExecutionStep[]>([]);
 
@@ -238,6 +415,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
   useEffect(() => {
     prefetchPlayingModals();
   }, []);
+
+  useEffect(() => {
+    sounds.setBgmScene(currentLevel.isDebuggingChallenge ? 'DEBUG' : 'MISSION');
+  }, [currentLevel.id, currentLevel.isDebuggingChallenge]);
 
   const recordLevelFailure = useCallback((reason?: string) => {
     if (runFailureRecordedRef.current) return;
@@ -361,7 +542,25 @@ export const GameSession: React.FC<GameSessionProps> = ({
     setCurrentVariables({ ...(level.initialVariables || {}) });
     setCurrentLists({ ...(level.initialLists || {}) });
 
-    if (level.isDebuggingChallenge && level.buggySolution) {
+    const savedDraft = loadLevelDraft(level.id);
+    hydratedLevelIdRef.current = level.id;
+    lastRunBlockCountRef.current = null;
+
+    if (
+      savedDraft &&
+      (savedDraft.main.length > 0 || savedDraft.f1.length > 0 || savedDraft.f2.length > 0)
+    ) {
+      resetHistoryWith(savedDraft.main, savedDraft.f1, savedDraft.f2);
+      setMainBlocks(savedDraft.main);
+      setF1Blocks(savedDraft.f1);
+      setF2Blocks(savedDraft.f2);
+      lastAutoRunSignatureRef.current = JSON.stringify({
+        levelId: level.id,
+        mainBlocks: savedDraft.main,
+        f1Blocks: savedDraft.f1,
+        f2Blocks: savedDraft.f2,
+      });
+    } else if (level.isDebuggingChallenge && level.buggySolution) {
       const cloneWithIds = (list: BlockCommand[], prefix: string): BlockCommand[] =>
         list.map((b) => ({
           ...b,
@@ -376,6 +575,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       const buggyF2 = level.buggySolution.f2
         ? cloneWithIds(level.buggySolution.f2, 'dbg')
         : [];
+      resetHistoryWith(buggyMain, buggyF1, buggyF2);
       setMainBlocks(buggyMain);
       setF1Blocks(buggyF1);
       setF2Blocks(buggyF2);
@@ -386,13 +586,48 @@ export const GameSession: React.FC<GameSessionProps> = ({
         f2Blocks: buggyF2,
       });
     } else {
+      resetHistoryWith([], [], []);
       setMainBlocks([]);
       setF1Blocks([]);
       setF2Blocks([]);
     }
-  }, []);
+  }, [resetHistoryWith]);
 
-  // Handle launch intents from TitleScreen
+  const handleUndo = useCallback(() => {
+    if (isSimulating || historyIndexRef.current <= 0) return;
+    historyIndexRef.current -= 1;
+    const snap = cloneProgramSnapshot(
+      historyRef.current[historyIndexRef.current].main,
+      historyRef.current[historyIndexRef.current].f1,
+      historyRef.current[historyIndexRef.current].f2
+    );
+    skipHistoryRecordRef.current = true;
+    lastSerializedHistoryRef.current = JSON.stringify(snap);
+    setMainBlocks(snap.main);
+    setF1Blocks(snap.f1);
+    setF2Blocks(snap.f2);
+    setCanUndo(historyIndexRef.current > 0);
+    setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
+  }, [isSimulating]);
+
+  const handleRedo = useCallback(() => {
+    if (isSimulating || historyIndexRef.current >= historyRef.current.length - 1) return;
+    historyIndexRef.current += 1;
+    const snap = cloneProgramSnapshot(
+      historyRef.current[historyIndexRef.current].main,
+      historyRef.current[historyIndexRef.current].f1,
+      historyRef.current[historyIndexRef.current].f2
+    );
+    skipHistoryRecordRef.current = true;
+    lastSerializedHistoryRef.current = JSON.stringify(snap);
+    setMainBlocks(snap.main);
+    setF1Blocks(snap.f1);
+    setF2Blocks(snap.f2);
+    setCanUndo(historyIndexRef.current > 0);
+    setCanRedo(historyIndexRef.current < historyRef.current.length - 1);
+  }, [isSimulating]);
+
+  // Handle launch intents from TitleScreen / CurriculumModal
   const lastHandledLaunchNonceRef = useRef<number>(-1);
   useEffect(() => {
     if (lastHandledLaunchNonceRef.current === launchNonce) return;
@@ -401,6 +636,17 @@ export const GameSession: React.FC<GameSessionProps> = ({
     if (launchMode === 'DEBUG') {
       const firstDebugLevel = ALL_LEVELS.find((l) => l.isDebuggingChallenge) || ALL_LEVELS[0];
       loadLevel(firstDebugLevel);
+      setShowLevelSelect(false);
+      setShowSandbox(false);
+    } else if (launchMode === 'DAILY') {
+      loadLevel(generateDailyChallengeLevel());
+      setShowLevelSelect(false);
+      setShowSandbox(false);
+    } else if (launchMode === 'LEVEL_ID') {
+      const targetLevel =
+        (launchTargetLevelId && ALL_LEVELS.find((l) => l.id === launchTargetLevelId)) ||
+        ALL_LEVELS[0];
+      loadLevel(targetLevel);
       setShowLevelSelect(false);
       setShowSandbox(false);
     } else if (launchMode === 'LEVEL_SELECT') {
@@ -436,6 +682,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
   }, [
     launchMode,
     launchNonce,
+    launchTargetLevelId,
     loadLevel,
     currentLevel.id,
     tiles.length,
@@ -612,6 +859,15 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
   const recordLevelVictory = useCallback(
     (stars: number, blockCountUsed: number) => {
+      if (currentLevel.id.startsWith('daily-')) {
+        recordDailyCompletion(getTodayDateKey(), stars);
+        onDailyChallengeCompleted?.();
+        return;
+      }
+      if (currentLevel.id.startsWith('sandbox-')) {
+        return;
+      }
+
       const prev = progressRef.current;
       const elapsedMs = Math.max(
         500,
@@ -665,7 +921,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
       void syncProgressIfSignedIn(updated);
     },
-    [currentLevel, setProgress]
+    [currentLevel, setProgress, onDailyChallengeCompleted]
   );
 
   const finalizeSimulationResult = useCallback(
@@ -677,7 +933,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
       if (simResult.success) {
         triggerVictorySequence();
 
-        const usedBlocks = countTotalBlocks(mainBlocks, f1Blocks, f2Blocks);
+        const usedBlocks =
+          lastRunBlockCountRef.current ?? countTotalBlocks(mainBlocks, f1Blocks, f2Blocks);
         const [threeStarLimit, twoStarLimit] = getLevelThresholds(currentLevel);
         let stars = 1;
         if (simResult.totalCrystalsCollected >= simResult.totalCrystalsInLevel) {
@@ -1041,6 +1298,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
     levelAttemptsRef.current += 1;
     runFailureRecordedRef.current = false;
+    lastRunBlockCountRef.current = countTotalBlocks(mainBlocks, f1Blocks, f2Blocks);
     const simResult = runSimulation(currentLevel, mainBlocks, f1Blocks, f2Blocks);
     const runId = ++simulationRunIdRef.current;
     currentSimResultRef.current = simResult;
@@ -1062,6 +1320,44 @@ export const GameSession: React.FC<GameSessionProps> = ({
     resetLevelState,
     processNextStep,
   ]);
+
+  const handleApplyPythonProgram = useCallback((prog: ProgramSnapshot) => {
+    setMainBlocks(prog.main);
+    setF1Blocks(prog.f1);
+    setF2Blocks(prog.f2);
+  }, []);
+
+  const handleRunPythonProgram = useCallback(
+    (prog: ProgramSnapshot) => {
+      if (isSimulating) return;
+      setMainBlocks(prog.main);
+      setF1Blocks(prog.f1);
+      setF2Blocks(prog.f2);
+      resetLevelState();
+
+      if (prog.main.length === 0) {
+        setSimulationErrorMessage('Tambahkan minimal 1 perintah di def main(): atau di luar fungsi sebelum menjalankan.');
+        return;
+      }
+
+      levelAttemptsRef.current += 1;
+      runFailureRecordedRef.current = false;
+      lastRunBlockCountRef.current = countTotalBlocks(prog.main, prog.f1, prog.f2);
+      const simResult = runSimulation(currentLevel, prog.main, prog.f1, prog.f2);
+      const runId = ++simulationRunIdRef.current;
+      currentSimResultRef.current = simResult;
+      simulationStepsRef.current = simResult.steps;
+      currentStepIndexRef.current = 0;
+      setIsSimulating(true);
+      setMobileTab('ARENA');
+      sounds.playRobotGreet();
+
+      simulationTimerRef.current = setTimeout(() => {
+        processNextStep(simResult, runId);
+      }, 180);
+    },
+    [isSimulating, currentLevel, resetLevelState, processNextStep]
+  );
 
   const handleStepOnce = useCallback(() => {
     sounds.playClick();
@@ -1230,6 +1526,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
   const anyModalOpen =
     showWalkthrough ||
     activeFeatureGuides.length > 0 ||
+    Boolean(interactiveTutorialContext) ||
     showLevelTips ||
     showLevelSelect ||
     showHintModal ||
@@ -1248,9 +1545,33 @@ export const GameSession: React.FC<GameSessionProps> = ({
     return () => clearTimeout(timer);
   }, [walkthroughDone, anyModalOpen]);
 
+  // Launch Interactive Coding Tutorial automatically on first Sandbox menu open
+  useEffect(() => {
+    if (!showSandbox || sandboxTutorialDone || interactiveTutorialContext || externalModalOpen) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadInteractiveCodingTutorialModal();
+      setInteractiveTutorialContext('SANDBOX');
+    }, 160);
+    return () => clearTimeout(timer);
+  }, [showSandbox, sandboxTutorialDone, interactiveTutorialContext, externalModalOpen]);
+
+  // Launch Interactive Coding Tutorial automatically when entering a new mission for the first time
+  useEffect(() => {
+    if (!walkthroughDone || missionTutorialDone || anyModalOpen) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadInteractiveCodingTutorialModal();
+      setInteractiveTutorialContext('MISSION');
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [walkthroughDone, missionTutorialDone, anyModalOpen]);
+
   // Auto-show feature guide whenever the player enters a level with an unseen feature (e.g. F1, F2, Jump, Repeat, Debug)
   useEffect(() => {
-    if (!walkthroughDone || anyModalOpen || levelFeatureGuides.length === 0) {
+    if (!walkthroughDone || !missionTutorialDone || anyModalOpen || levelFeatureGuides.length === 0) {
       return;
     }
     const unseen = levelFeatureGuides.filter((g) => !seenFeatures.includes(g.id));
@@ -1260,7 +1581,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       setActiveFeatureGuides(unseen);
     }, 260);
     return () => clearTimeout(timer);
-  }, [walkthroughDone, anyModalOpen, levelFeatureGuides, seenFeatures]);
+  }, [walkthroughDone, missionTutorialDone, anyModalOpen, levelFeatureGuides, seenFeatures]);
 
   const handleCompleteWalkthrough = useCallback(() => {
     setShowWalkthrough(false);
@@ -1268,6 +1589,27 @@ export const GameSession: React.FC<GameSessionProps> = ({
     try {
       localStorage.setItem('odibot_walkthrough_done_v1', 'true');
     } catch {}
+    if (!missionTutorialDone) {
+      void loadInteractiveCodingTutorialModal();
+      setInteractiveTutorialContext('MISSION');
+    }
+  }, [missionTutorialDone]);
+
+  const handleCloseInteractiveTutorial = useCallback(() => {
+    setInteractiveTutorialContext((currentCtx) => {
+      if (currentCtx === 'SANDBOX') {
+        setSandboxTutorialDone(true);
+        try {
+          localStorage.setItem('odibot_interactive_tutorial_sandbox_v1', 'true');
+        } catch {}
+      } else if (currentCtx === 'MISSION') {
+        setMissionTutorialDone(true);
+        try {
+          localStorage.setItem('odibot_interactive_tutorial_mission_v1', 'true');
+        } catch {}
+      }
+      return null;
+    });
   }, []);
 
   const handleCloseFeatureGuide = useCallback(() => {
@@ -1309,10 +1651,28 @@ export const GameSession: React.FC<GameSessionProps> = ({
       ) {
         return;
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !anyModalOpen && !isSimulating) {
+          e.preventDefault();
+          if (e.shiftKey) handleRedo();
+          else handleUndo();
+          return;
+        }
+        if (key === 'y' && !anyModalOpen && !isSimulating) {
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
+        return;
+      }
+
+      if (e.altKey) return;
 
       if (e.code === 'Escape') {
-        if (showLevelTips) setShowLevelTips(false);
+        if (interactiveTutorialContext) handleCloseInteractiveTutorial();
+        else if (showLevelTips) setShowLevelTips(false);
         else if (showLevelSelect) setShowLevelSelect(false);
         else if (showHintModal) setShowHintModal(false);
         else if (showSandbox) setShowSandbox(false);
@@ -1357,9 +1717,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     anyModalOpen,
+    isSimulating,
+    handleUndo,
+    handleRedo,
     handleRunCode,
     resetLevelState,
     handleManualAction,
+    interactiveTutorialContext,
+    handleCloseInteractiveTutorial,
     showLevelTips,
     showLevelSelect,
     showHintModal,
@@ -1414,6 +1779,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     showLevelTips ||
     externalModalOpen ||
     showWalkthrough ||
+    Boolean(interactiveTutorialContext) ||
     activeFeatureGuides.length > 0;
 
   return (
@@ -1549,6 +1915,19 @@ export const GameSession: React.FC<GameSessionProps> = ({
             <button
               onClick={() => {
                 sounds.playClick();
+                setInteractiveTutorialContext('MISSION');
+              }}
+              onMouseEnter={() => void loadInteractiveCodingTutorialModal()}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors min-h-[36px]"
+              title="Tutorial Koding Interaktif (Blok & Loop)"
+            >
+              <Code2 className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Tutorial Koding</span>
+            </button>
+
+            <button
+              onClick={() => {
+                sounds.playClick();
                 onOpenConceptModal();
               }}
               onMouseEnter={() => void loadConceptModal()}
@@ -1571,6 +1950,35 @@ export const GameSession: React.FC<GameSessionProps> = ({
               <Sparkles className="w-3.5 h-3.5 text-purple-400" />
               <span>Sandbox</span>
             </button>
+
+            {onOpenCurriculum && (
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenCurriculum();
+                }}
+                onMouseEnter={() => void loadCurriculumModal()}
+                className="px-2.5 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white transition-colors flex items-center gap-1.5 min-h-[36px]"
+                title="CP & ATP Koding (Kurikulum Merdeka) & Mode Guru"
+              >
+                <GraduationCap className="w-3.5 h-3.5 text-emerald-400" />
+                <span>CP &amp; ATP</span>
+              </button>
+            )}
+
+            {onOpenSettings && (
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenSettings();
+                }}
+                onMouseEnter={() => void loadSettingsModal()}
+                className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-300 hover:text-white transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
+                title="Pengaturan Audio, BGM & Aksesibilitas"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+              </button>
+            )}
           </div>
 
           {/* Mobile / Tablet Dropdown Menu Trigger (< lg) */}
@@ -1599,6 +2007,18 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 >
                   <BookMarked className="w-4 h-4 text-cyan-400" />
                   <span>Panduan Menggunakan Odibot</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    sounds.playClick();
+                    setShowMobileMoreMenu(false);
+                    setInteractiveTutorialContext('MISSION');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-cyan-200 transition-colors text-left"
+                >
+                  <Code2 className="w-4 h-4 text-cyan-400" />
+                  <span>Tutorial Koding Interaktif</span>
                 </button>
 
                 <button
@@ -1669,6 +2089,34 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   <Sparkles className="w-4 h-4 text-purple-400" />
                   <span>Studio Kreatif Sandbox</span>
                 </button>
+
+                {onOpenCurriculum && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowMobileMoreMenu(false);
+                      onOpenCurriculum();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-emerald-300 transition-colors text-left"
+                  >
+                    <GraduationCap className="w-4 h-4 text-emerald-400" />
+                    <span>CP &amp; ATP + Mode Guru</span>
+                  </button>
+                )}
+
+                {onOpenSettings && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowMobileMoreMenu(false);
+                      onOpenSettings();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-cyan-300 transition-colors text-left"
+                  >
+                    <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
+                    <span>Pengaturan &amp; Aksesibilitas</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -2003,6 +2451,12 @@ export const GameSession: React.FC<GameSessionProps> = ({
             onToggleAutoRun={handleToggleAutoRun}
             autoRunCountdown={autoRunCountdown}
             onRunCode={handleRunCode}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onApplyPythonProgram={handleApplyPythonProgram}
+            onRunPythonProgram={handleRunPythonProgram}
           />
         </div>
       </div>
@@ -2084,6 +2538,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
             currentLevelId={currentLevel.id}
             progress={progress}
             onSelectLevel={(lvl) => loadLevel(lvl)}
+            onStartDailyChallenge={() => loadLevel(generateDailyChallengeLevel())}
             onClose={() => setShowLevelSelect(false)}
           />
         )}
@@ -2101,6 +2556,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
               setShowSandbox(false);
               loadLevel(lvl);
             }}
+            onOpenTutorial={() => {
+              void loadInteractiveCodingTutorialModal();
+              setInteractiveTutorialContext('SANDBOX');
+            }}
             onClose={() => setShowSandbox(false)}
           />
         )}
@@ -2112,6 +2571,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
             lastFailureReason={lastFailureReason}
             onLoadStarterCode={starterCodeHandler}
             onClose={() => setShowLevelTips(false)}
+          />
+        )}
+
+        {interactiveTutorialContext && (
+          <InteractiveCodingTutorialModal
+            context={interactiveTutorialContext}
+            skinId={progress.customSkin || 'CYAN'}
+            onClose={handleCloseInteractiveTutorial}
           />
         )}
       </Suspense>

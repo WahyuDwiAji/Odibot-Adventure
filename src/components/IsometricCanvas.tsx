@@ -2387,6 +2387,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         >
           <button
             type="button"
+            data-no-click-sound="true"
             onClick={triggerOdibotVoiceGreet}
             title="Klik untuk mendengar suara robot Odibot!"
             className="shrink-0 rounded-2xl focus:outline-none focus:ring-2 focus:ring-cyan-400/70 active:scale-95 transition-transform cursor-pointer"
@@ -2413,6 +2414,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               <span className="truncate">Odibot</span>
               <button
                 type="button"
+                data-no-click-sound="true"
                 onClick={triggerOdibotVoiceGreet}
                 title="Bunyikan suara robot Odibot"
                 className="inline-flex items-center justify-center p-0.5 rounded hover:bg-slate-800 text-cyan-300 hover:text-amber-300 transition-colors"
@@ -2508,6 +2510,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             <div className="grid grid-cols-3 gap-1.5 w-36">
               <div />
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('MOVE_FORWARD')}
                 disabled={isSimulating}
                 className="p-2.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
@@ -2517,6 +2520,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 <span className="text-[8px] font-bold mt-0.5">Maju</span>
               </button>
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('JUMP')}
                 disabled={isSimulating}
                 className="p-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
@@ -2527,6 +2531,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               </button>
 
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('TURN_LEFT')}
                 disabled={isSimulating}
                 className="p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-700 shadow transition-all flex flex-col items-center justify-center disabled:opacity-50"
@@ -2536,6 +2541,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 <span className="text-[8px] font-bold mt-0.5">Kiri</span>
               </button>
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('COLLECT')}
                 disabled={isSimulating}
                 className="p-2.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
@@ -2545,6 +2551,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 <span className="text-[8px] font-bold mt-0.5">Ambil</span>
               </button>
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('TURN_RIGHT')}
                 disabled={isSimulating}
                 className="p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-700 shadow transition-all flex flex-col items-center justify-center disabled:opacity-50"
@@ -2557,6 +2564,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
 
             {hasSwitchInLevel && (
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('TOGGLE_SWITCH')}
                 disabled={isSimulating}
                 className="w-full py-1.5 px-2 bg-amber-700/90 hover:bg-amber-600 active:scale-95 text-white rounded-xl shadow text-[10px] font-bold transition-all disabled:opacity-50"
@@ -2578,6 +2586,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         <div className="sm:hidden shrink-0 p-2 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
           <div className="grid grid-cols-3 gap-1.5 flex-1">
             <button
+              data-no-click-sound="true"
               onClick={() => onManualAction('TURN_LEFT')}
               disabled={isSimulating}
               className="min-h-[44px] bg-slate-800 active:bg-slate-700 text-cyan-300 rounded-xl border border-slate-700 flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
@@ -2586,6 +2595,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               <span>Kiri</span>
             </button>
             <button
+              data-no-click-sound="true"
               onClick={() => onManualAction('MOVE_FORWARD')}
               disabled={isSimulating}
               className="min-h-[44px] bg-blue-600 active:bg-blue-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
@@ -2594,6 +2604,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               <span>Maju</span>
             </button>
             <button
+              data-no-click-sound="true"
               onClick={() => onManualAction('TURN_RIGHT')}
               disabled={isSimulating}
               className="min-h-[44px] bg-slate-800 active:bg-slate-700 text-cyan-300 rounded-xl border border-slate-700 flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
@@ -2602,6 +2613,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               <span>Kanan</span>
             </button>
             <button
+              data-no-click-sound="true"
               onClick={() => onManualAction('JUMP')}
               disabled={isSimulating}
               className="min-h-[44px] bg-indigo-600 active:bg-indigo-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
@@ -2610,6 +2622,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               <span>Lompat</span>
             </button>
             <button
+              data-no-click-sound="true"
               onClick={() => onManualAction('COLLECT')}
               disabled={isSimulating}
               className="min-h-[44px] bg-amber-600 active:bg-amber-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
@@ -2619,6 +2632,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             </button>
             {hasSwitchInLevel ? (
               <button
+                data-no-click-sound="true"
                 onClick={() => onManualAction('TOGGLE_SWITCH')}
                 disabled={isSimulating}
                 className="min-h-[44px] bg-emerald-600 active:bg-emerald-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"

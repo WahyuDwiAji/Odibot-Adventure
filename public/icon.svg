@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#0E2A47" />
+      <stop offset="65%" stop-color="#070B14" />
+      <stop offset="100%" stop-color="#04070D" />
+    </radialGradient>
+    <linearGradient id="shellGrad" x1="160" y1="110" x2="352" y2="395" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC" />
+      <stop offset="55%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="visorGrad" x1="175" y1="155" x2="337" y2="235" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+    <linearGradient id="eyeCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+  <circle cx="256" cy="256" r="196" stroke="#22D3EE" stroke-opacity="0.22" stroke-width="4" stroke-dasharray="16 12" />
+  <ellipse cx="256" cy="404" rx="88" ry="18" fill="#06B6D4" fill-opacity="0.25" />
+  <!-- Torso Pod -->
+  <path d="M180 278C180 258 196 244 216 244H296C316 244 332 258 332 278L318 352C313 376 289 390 256 390C223 390 199 376 194 352L180 278Z" fill="url(#shellGrad)" />
+  <circle cx="256" cy="316" r="24" fill="#0F172A" stroke="#22D3EE" stroke-width="5" />
+  <circle cx="256" cy="316" r="9" fill="#22D3EE" />
+  <!-- Floating Arms -->
+  <rect x="134" y="264" width="32" height="84" rx="16" fill="url(#shellGrad)" />
+  <rect x="346" y="264" width="32" height="84" rx="16" fill="url(#shellGrad)" />
+  <!-- EVA-style Smooth Dome Head -->
+  <rect x="158" y="114" width="196" height="126" rx="63" fill="url(#shellGrad)" />
+  <rect x="176" y="136" width="160" height="86" rx="43" fill="url(#visorGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="4" />
+  <!-- Expressive LED Eyes -->
+  <ellipse cx="222" cy="179" rx="20" ry="15" transform="rotate(-8 222 179)" fill="url(#eyeCyan)" />
+  <ellipse cx="290" cy="179" rx="20" ry="15" transform="rotate(8 290 179)" fill="url(#eyeCyan)" />
+  <circle cx="218" cy="174" r="5" fill="#ECFEFF" />
+  <circle cx="286" cy="174" r="5" fill="#ECFEFF" />
+</svg>

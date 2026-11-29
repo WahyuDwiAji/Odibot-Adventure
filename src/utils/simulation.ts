@@ -710,11 +710,13 @@ export function runSimulation(
         case 'IF_COLOR': {
           const tile = tiles[currentPos.y]?.[currentPos.x];
           const targetColor = block.conditionColor || 'BLUE';
-          const match =
+          const rawMatch =
             (targetColor === 'BLUE' && tile?.type === 'COLOR_BLUE') ||
             (targetColor === 'YELLOW' && tile?.type === 'COLOR_YELLOW');
+          const match = block.negateCondition ? !rawMatch : rawMatch;
           const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
           const colorLabel = targetColor === 'BLUE' ? 'Biru' : 'Kuning';
+          const prefixLabel = block.negateCondition ? `Bukan ${colorLabel}` : colorLabel;
 
           steps.push({
             blockId: block.id,
@@ -726,8 +728,8 @@ export function runSimulation(
             listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: match
-              ? `Sensor Warna (${colorLabel}): COCOK → Jalankan JIKA`
-              : `Sensor Warna (${colorLabel}): TIDAK → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
+              ? `Sensor Warna (${prefixLabel}): COCOK → Jalankan JIKA`
+              : `Sensor Warna (${prefixLabel}): TIDAK → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
           });
 
           if (match) {
@@ -741,7 +743,8 @@ export function runSimulation(
         }
 
         case 'IF_OBSTACLE': {
-          const hasObstacle = isObstacleAhead();
+          const rawObstacle = isObstacleAhead();
+          const matched = block.negateCondition ? !rawObstacle : rawObstacle;
           const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
 
           steps.push({
@@ -753,12 +756,16 @@ export function runSimulation(
             variablesSnapshot: { ...variables },
             listsSnapshot: { ...lists },
             status: 'SUCCESS',
-            message: hasObstacle
+            message: block.negateCondition
+              ? matched
+                ? 'Radar (TIDAK Terhalang): AMAN → Jalankan JIKA'
+                : `Radar (TIDAK Terhalang): TERHALANG → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`
+              : matched
               ? 'Radar Halangan: TERDETEKSI → Jalankan JIKA'
               : `Radar Halangan: AMAN → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
           });
 
-          if (hasObstacle) {
+          if (matched) {
             if (block.children) {
               executeBlockList(block.children, scope, depth + 1);
             }
