@@ -7,7 +7,8 @@ export type ConceptCategoryId =
   | 'list'
   | 'functions'
   | 'branching'
-  | 'debugging';
+  | 'debugging'
+  | 'autonomous_ai';
 
 export type ConceptIconName =
   | 'Cpu'
@@ -15,7 +16,8 @@ export type ConceptIconName =
   | 'ListOrdered'
   | 'Boxes'
   | 'GitBranch'
-  | 'Bug';
+  | 'Bug'
+  | 'Sparkles';
 
 export interface ConceptMasteryStat {
   id: ConceptCategoryId;
@@ -178,6 +180,20 @@ const CONCEPT_DEFINITIONS: ConceptDefinition[] = [
     textClass: 'text-rose-300',
     badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
     matchesExposure: (lvl) => lvl.zoneId === 'zone-debug' || Boolean(lvl.isDebuggingChallenge),
+  },
+  {
+    id: 'autonomous_ai',
+    zoneId: 'zone-ai',
+    label: 'Sistem Otonom & Logika AND/OR',
+    shortLabel: 'Sistem Otonom',
+    sectorLabel: 'Sektor 7',
+    description: 'Manipulasi peti, teleportasi portal, manajemen charger baterai, & gerbang AND/OR.',
+    icon: 'Sparkles',
+    colorHex: '#ec4899',
+    barClass: 'bg-pink-500',
+    textClass: 'text-pink-300',
+    badgeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/40',
+    matchesExposure: (lvl) => lvl.zoneId === 'zone-ai',
   },
 ];
 

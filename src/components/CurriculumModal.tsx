@@ -1,14 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Brain,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardCopy,
   Download,
   FileSpreadsheet,
   GraduationCap,
+  Loader2,
   Play,
   Printer,
+  Radio,
+  RefreshCw,
   Trash2,
   Users,
   X,
@@ -20,13 +25,34 @@ import {
   CurriculumFase,
 } from '../data/curriculumCpAtp';
 import { ALL_LEVELS } from '../data/levels';
-import { ClassAssignmentPackage, UserProgress } from '../types/game';
+import {
+  ClassAssignmentPackage,
+  LiveClassroomRoom,
+  LiveClassroomStudent,
+  UserProgress,
+} from '../types/game';
 import { sounds } from '../utils/audio';
-import { exportStudentReportCsv, exportStudentReportHtml } from '../utils/reportExport';
+import {
+  exportFullClassReportCsv,
+  exportStudentReportCsv,
+  exportStudentReportHtml,
+} from '../utils/reportExport';
+import {
+  createLiveClassroom,
+  fetchClassroomByCode,
+  fetchTeacherClassrooms,
+  subscribeClassroomStudents,
+  syncStudentProgressToRoom,
+  toggleClassroomStatus,
+} from '../services/classroomService';
+import { auth } from '../firebase';
 
 interface CurriculumModalProps {
   progress: UserProgress;
   onStartLevelId: (levelId: string) => void;
+  onUpdateProgress?: (next: UserProgress) => void;
+  onOpenQuiz?: (quizId?: string) => void;
+  onOpenAiLab?: () => void;
   onClose: () => void;
 }
 
@@ -55,6 +81,9 @@ function saveClassPackages(list: ClassAssignmentPackage[]) {
 export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   progress,
   onStartLevelId,
+  onUpdateProgress,
+  onOpenQuiz,
+  onOpenAiLab,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('CP_ATP');
@@ -75,6 +104,16 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   const [importCode, setImportCode] = useState('');
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
+
+  // Firebase Live Classroom state
+  const [liveRooms, setLiveRooms] = useState<LiveClassroomRoom[]>([]);
+  const [activeTeacherRoom, setActiveTeacherRoom] = useState<LiveClassroomRoom | null>(null);
+  const [liveStudents, setLiveStudents] = useState<LiveClassroomStudent[]>([]);
+  const [roomCodeInput, setRoomCodeInput] = useState(progress.joinedRoomCode || '');
+  const [joinedRoomInfo, setJoinedRoomInfo] = useState<LiveClassroomRoom | null>(null);
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+  const [copiedRoomCode, setCopiedRoomCode] = useState(false);
 
   const faseMeta = CURRICULUM_FASE_META[selectedFase];
   const atpProgressList = useMemo(
@@ -162,6 +201,130 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
     const next = packages.filter((p) => p.id !== id);
     setPackages(next);
     saveClassPackages(next);
+  };
+
+  const loadTeacherRooms = useCallback(async () => {
+    if (!auth.currentUser) return;
+    setLiveBusy(true);
+    try {
+      const rooms = await fetchTeacherClassrooms();
+      setLiveRooms(rooms);
+      if (rooms.length > 0 && !activeTeacherRoom) {
+        setActiveTeacherRoom(rooms[0]);
+      }
+    } catch (err) {
+      setLiveNotice(err instanceof Error ? err.message : 'Gagal memuat daftar Ruang Kelas.');
+    } finally {
+      setLiveBusy(false);
+    }
+  }, [activeTeacherRoom]);
+
+  useEffect(() => {
+    if (activeTab !== 'CLASSROOM') return;
+    if (auth.currentUser) {
+      void loadTeacherRooms();
+    }
+    if (progress.joinedRoomCode) {
+      void fetchClassroomByCode(progress.joinedRoomCode)
+        .then((r) => {
+          if (r) setJoinedRoomInfo(r);
+        })
+        .catch(() => {});
+    }
+  }, [activeTab, progress.joinedRoomCode, loadTeacherRooms]);
+
+  useEffect(() => {
+    if (!activeTeacherRoom || activeTab !== 'CLASSROOM') {
+      setLiveStudents([]);
+      return;
+    }
+    const unsub = subscribeClassroomStudents(
+      activeTeacherRoom.roomCode,
+      (list) => setLiveStudents(list),
+      (err) => setLiveNotice(err.message)
+    );
+    return () => unsub();
+  }, [activeTeacherRoom, activeTab]);
+
+  const handleCreateLiveRoom = async () => {
+    sounds.playClick();
+    setLiveBusy(true);
+    setLiveNotice(null);
+    try {
+      const chosenAtp =
+        CP_ATP_ITEMS.find((i) => i.code === selectedAtpCode) || CP_ATP_ITEMS[0];
+      const room = await createLiveClassroom({
+        teacherName: teacherName.trim() || progress.userProfile?.displayName || 'Guru Pengampu',
+        className: className.trim() || 'Kelas Koding',
+        schoolName: schoolName.trim(),
+        title: pkgTitle.trim() || `${chosenAtp.code}: ${chosenAtp.elemen}`,
+        fase: chosenAtp.fase,
+        levelIds: chosenAtp.mappedLevelIds,
+      });
+      setLiveRooms((prev) => [room, ...prev]);
+      setActiveTeacherRoom(room);
+      setLiveNotice(`Ruang Kelas Live "${room.roomCode}" aktif! Bagikan kode ke siswa.`);
+    } catch (err) {
+      setLiveNotice(err instanceof Error ? err.message : 'Gagal membuat Ruang Kelas Live.');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handleToggleRoomStatus = async (room: LiveClassroomRoom) => {
+    sounds.playClick();
+    const nextStatus = room.status === 'ACTIVE' ? 'CLOSED' : 'ACTIVE';
+    try {
+      await toggleClassroomStatus(room.roomCode, nextStatus);
+      setLiveRooms((prev) =>
+        prev.map((r) => (r.roomCode === room.roomCode ? { ...r, status: nextStatus } : r))
+      );
+      if (activeTeacherRoom?.roomCode === room.roomCode) {
+        setActiveTeacherRoom({ ...room, status: nextStatus });
+      }
+    } catch (err) {
+      setLiveNotice(err instanceof Error ? err.message : 'Gagal mengubah status ruang kelas.');
+    }
+  };
+
+  const handleJoinAndSyncLiveRoom = async (codeOverride?: string) => {
+    sounds.playClick();
+    const code = (codeOverride ?? roomCodeInput).trim().toUpperCase();
+    if (!code) {
+      setLiveNotice('Masukkan kode ruang kelas 6 karakter dari guru.');
+      return;
+    }
+    setLiveBusy(true);
+    setLiveNotice(null);
+    try {
+      const room = await syncStudentProgressToRoom(
+        code,
+        progress,
+        studentName.trim() || progress.userProfile?.displayName
+      );
+      if (!room) {
+        setLiveNotice(`Kode ruang "${code}" tidak ditemukan atau Anda belum masuk akun Google.`);
+        return;
+      }
+      setJoinedRoomInfo(room);
+      setRoomCodeInput(room.roomCode);
+      onUpdateProgress?.({ ...progress, joinedRoomCode: room.roomCode });
+      setLiveNotice(`Tersambung & tersinkronisasi ke ruang ${room.roomCode} (${room.className})!`);
+    } catch (err) {
+      setLiveNotice(err instanceof Error ? err.message : 'Gagal bergabung ke Ruang Kelas Live.');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handleLeaveLiveRoom = () => {
+    sounds.playClick();
+    setJoinedRoomInfo(null);
+    setRoomCodeInput('');
+    const next: UserProgress = { ...progress };
+    delete next.joinedRoomCode;
+    onUpdateProgress?.(next);
+    setLiveNotice('Keluar dari ruang kelas live.');
   };
 
   return (
@@ -267,23 +430,55 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                   })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    exportStudentReportCsv({
-                      progress,
-                      studentName,
-                      className,
-                      schoolName,
-                      fase: selectedFase,
-                    });
-                  }}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>Unduh Rekap ATP (.CSV)</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {onOpenQuiz && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        onClose();
+                        onOpenQuiz();
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-teal-950/80 hover:bg-teal-900 border border-teal-500/40 text-xs font-semibold text-teal-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5 text-teal-400" />
+                      <span>Kuis Konsep</span>
+                    </button>
+                  )}
+
+                  {onOpenAiLab && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        onClose();
+                        onOpenAiLab();
+                      }}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-fuchsia-950/80 hover:bg-fuchsia-900 border border-fuchsia-500/40 text-xs font-semibold text-fuchsia-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    >
+                      <Brain className="w-3.5 h-3.5 text-fuchsia-400" />
+                      <span>Lab KA</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      exportStudentReportCsv({
+                        progress,
+                        studentName,
+                        className,
+                        schoolName,
+                        fase: selectedFase,
+                      });
+                    }}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Unduh Rekap ATP (.CSV)</span>
+                  </button>
+                </div>
               </div>
 
               {/* Capaian Pembelajaran Umum Card */}
@@ -347,20 +542,40 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                             </div>
                             <div className="text-xs text-cyan-400">{percent}%</div>
                           </div>
-                          {nextUnfinishedId && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                sounds.playClick();
-                                onClose();
-                                onStartLevelId(nextUnfinishedId);
-                              }}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                            >
-                              <Play className="w-3.5 h-3.5 fill-current" />
-                              <span>Latih Misi</span>
-                            </button>
-                          )}
+                          <div className="flex flex-wrap sm:flex-col items-end gap-1.5">
+                            {nextUnfinishedId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sounds.playClick();
+                                  onClose();
+                                  onStartLevelId(nextUnfinishedId);
+                                }}
+                                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                              >
+                                <Play className="w-3.5 h-3.5 fill-current" />
+                                <span>Latih Misi</span>
+                              </button>
+                            )}
+                            {item.quizId && onOpenQuiz && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  sounds.playClick();
+                                  onClose();
+                                  onOpenQuiz(item.quizId);
+                                }}
+                                className="min-h-[34px] px-3 py-1 rounded-xl bg-teal-950/90 hover:bg-teal-900 border border-teal-500/40 text-teal-200 font-semibold text-[11px] flex items-center gap-1.5 whitespace-nowrap"
+                              >
+                                <ClipboardCheck className="w-3.5 h-3.5 text-teal-400" />
+                                <span>
+                                  {progress.quizScores?.[item.quizId]
+                                    ? `Kuis: ${progress.quizScores[item.quizId].bestPercent}%`
+                                    : 'Uji Kuis'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -533,11 +748,216 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                 </div>
               </div>
 
-              {/* Right: Create or Join Class Assignment Package */}
+              {/* Right: Live Classroom + Offline Class Package */}
               <div className="lg:col-span-7 space-y-4">
+                {/* Firebase Live Classroom */}
+                <div className="p-4 rounded-xl bg-slate-950/85 border border-cyan-500/40 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
+                      <h3 className="text-sm font-bold text-white font-display">
+                        Ruang Kelas Live (Firebase Real-Time)
+                      </h3>
+                    </div>
+                    {!progress.userProfile && (
+                      <span className="text-[11px] text-amber-300">
+                        Masuk akun Google untuk fitur Live
+                      </span>
+                    )}
+                  </div>
+
+                  {liveNotice && (
+                    <div className="px-3 py-2 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs text-cyan-200">
+                      {liveNotice}
+                    </div>
+                  )}
+
+                  {/* Student Join Live Room */}
+                  <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
+                    <div className="text-xs font-semibold text-slate-300">
+                      Siswa: Gabung Kode Ruang Guru
+                    </div>
+                    {progress.joinedRoomCode ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="text-slate-400">Terhubung ke ruang: </span>
+                          <span className="font-mono font-bold text-emerald-300 px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/40">
+                            {progress.joinedRoomCode}
+                          </span>
+                          {joinedRoomInfo && (
+                            <span className="text-slate-300 ml-2">
+                              {joinedRoomInfo.className} · {joinedRoomInfo.title}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void handleJoinAndSyncLiveRoom(progress.joinedRoomCode)}
+                            disabled={liveBusy}
+                            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold flex items-center gap-1"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${liveBusy ? 'animate-spin' : ''}`} />
+                            <span>Sinkronkan</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleLeaveLiveRoom}
+                            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-200"
+                          >
+                            Keluar
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          maxLength={10}
+                          value={roomCodeInput}
+                          onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                          placeholder="Kode 6 karakter (misal: AB12CD)"
+                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-white uppercase tracking-wider focus:outline-none focus:border-cyan-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleJoinAndSyncLiveRoom()}
+                          disabled={liveBusy}
+                          className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          {liveBusy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                          <span>Gabung &amp; Sinkronkan</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Teacher Live Classroom Console */}
+                  <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-amber-200">
+                        Guru: Buat &amp; Pantau Ruang Live
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCreateLiveRoom()}
+                        disabled={liveBusy}
+                        className="min-h-[34px] px-3 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {liveBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Radio className="w-3.5 h-3.5" />}
+                        <span>Buat Ruang Live Baru</span>
+                      </button>
+                    </div>
+
+                    {liveRooms.length > 0 && (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {liveRooms.slice(0, 5).map((r) => (
+                            <button
+                              key={r.roomCode}
+                              type="button"
+                              onClick={() => setActiveTeacherRoom(r)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border transition-colors ${
+                                activeTeacherRoom?.roomCode === r.roomCode
+                                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 font-bold'
+                                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {r.roomCode} · {r.className} ({r.status === 'ACTIVE' ? 'Aktif' : 'Tutup'})
+                            </button>
+                          ))}
+                        </div>
+
+                        {activeTeacherRoom && (
+                          <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono font-black text-base text-cyan-300 tracking-widest">
+                                  {activeTeacherRoom.roomCode}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    sounds.playClick();
+                                    try {
+                                      navigator.clipboard?.writeText(activeTeacherRoom.roomCode)?.catch(() => {});
+                                    } catch {}
+                                    setCopiedRoomCode(true);
+                                    setTimeout(() => setCopiedRoomCode(false), 1800);
+                                  }}
+                                  className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] flex items-center gap-1"
+                                >
+                                  {copiedRoomCode ? <Check className="w-3 h-3 text-emerald-400" /> : <ClipboardCopy className="w-3 h-3" />}
+                                  <span>{copiedRoomCode ? 'Disalin' : 'Salin Kode'}</span>
+                                </button>
+                              </div>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleRoomStatus(activeTeacherRoom)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                    activeTeacherRoom.status === 'ACTIVE'
+                                      ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                                  }`}
+                                >
+                                  {activeTeacherRoom.status === 'ACTIVE' ? 'Status: Aktif' : 'Status: Ditutup'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    sounds.playClick();
+                                    exportFullClassReportCsv({
+                                      roomTitle: activeTeacherRoom.title,
+                                      className: activeTeacherRoom.className,
+                                      roomCode: activeTeacherRoom.roomCode,
+                                      students: liveStudents,
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[11px] flex items-center gap-1"
+                                >
+                                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                                  <span>Ekspor CSV Kelas</span>
+                                </button>
+                              </div>
+                            </div>
+
+                            {liveStudents.length === 0 ? (
+                              <div className="text-[11px] text-slate-400 py-1">
+                                Belum ada siswa yang bergabung ke kode <strong>{activeTeacherRoom.roomCode}</strong>.
+                              </div>
+                            ) : (
+                              <div className="max-h-40 overflow-y-auto divide-y divide-slate-800/80 text-xs">
+                                {liveStudents.map((st) => (
+                                  <div
+                                    key={st.studentUid}
+                                    className="py-1.5 flex items-center justify-between gap-2"
+                                  >
+                                    <span className="font-semibold text-white truncate">
+                                      {st.studentName}
+                                    </span>
+                                    <div className="flex items-center gap-3 font-mono text-[11px] shrink-0">
+                                      <span className="text-emerald-300">
+                                        {st.completedCount}/{st.totalAssigned} misi
+                                      </span>
+                                      <span className="text-amber-300">★{st.totalStars}</span>
+                                      <span className="text-cyan-300">Kuis {st.quizScoreAvg}%</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 space-y-3">
                   <h3 className="text-sm font-bold text-white font-display">
-                    Buat Paket Tugas Kelas (Untuk Guru)
+                    Buat Paket Tugas Kelas Offline (Kode Berbagi)
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <label className="block">
@@ -581,7 +1001,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                 {/* Import Class Code (For Students) */}
                 <div className="p-4 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
                   <h3 className="text-sm font-bold text-white font-display">
-                    Gabung Paket Kelas (Masukkan Kode Guru)
+                    Gabung Paket Kelas Offline (Masukkan Kode Guru)
                   </h3>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input

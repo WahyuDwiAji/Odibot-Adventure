@@ -15,7 +15,9 @@ import {
   Bug,
   BookOpen,
   Lightbulb,
+  Volume2,
 } from 'lucide-react';
+import { speakText } from '../utils/tts';
 
 interface ConceptBarProps {
   level: LevelDefinition;
@@ -28,6 +30,7 @@ interface ConceptBarProps {
   onOpenLevelTips?: () => void;
   onLoadStarterCode?: () => void;
   isSimulating: boolean;
+  ttsEnabled?: boolean;
 }
 
 export const ConceptBar: React.FC<ConceptBarProps> = React.memo(({
@@ -41,6 +44,7 @@ export const ConceptBar: React.FC<ConceptBarProps> = React.memo(({
   onOpenLevelTips,
   onLoadStarterCode,
   isSimulating,
+  ttsEnabled,
 }) => {
   // Determine concept topic icon & badge
   let ConceptIcon = Variable;
@@ -67,6 +71,10 @@ export const ConceptBar: React.FC<ConceptBarProps> = React.memo(({
     ConceptIcon = Bug;
     topicId = 'debugging';
     categoryColor = 'text-rose-400 bg-rose-500/10 border-rose-500/30';
+  } else if (level.zoneId === 'zone-ai') {
+    ConceptIcon = Sparkles;
+    topicId = 'logika';
+    categoryColor = 'text-pink-400 bg-pink-500/10 border-pink-500/30';
   }
 
   const [animTick, setAnimTick] = useState(0);
@@ -139,6 +147,19 @@ export const ConceptBar: React.FC<ConceptBarProps> = React.memo(({
               >
                 <Lightbulb className="w-3 h-3 text-amber-400" />
                 <span>Tips Level</span>
+              </button>
+            )}
+            {ttsEnabled && (
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  speakText(`${level.title}. ${level.storyIntro} ${level.conceptExplanation || ''}`);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 bg-sky-950/80 hover:bg-sky-900/80 px-2 py-0.5 rounded-lg border border-sky-700/80 transition-colors shrink-0 min-h-[28px]"
+                title="Bacakan pengantar misi dan konsep dengan suara"
+              >
+                <Volume2 className="w-3 h-3 text-sky-400" />
+                <span className="hidden md:inline">Baca</span>
               </button>
             )}
             {level.realWorldCS && (

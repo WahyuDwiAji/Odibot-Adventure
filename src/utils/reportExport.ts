@@ -2,6 +2,7 @@ import { UserProgress } from '../types/game';
 import { computeLearningStats } from './learningStats';
 import { computeCpAtpProgress, CurriculumFase, CURRICULUM_FASE_META } from '../data/curriculumCpAtp';
 import { TOTAL_LEVELS_COUNT } from '../data/constants';
+import { CONCEPT_QUIZZES } from '../data/quizzes';
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -38,6 +39,7 @@ export function exportStudentReportCsv(params: {
     (s, l) => s + (l?.stars || 0),
     0
   );
+  const quizScores = progress.quizScores || {};
 
   const rows: string[] = [
     ['RAPOR CAPAIAN PEMBELAJARAN KODING & KA - ODIBOT ADVENTURE'].map(escapeCsv).join(','),
@@ -57,6 +59,19 @@ export function exportStudentReportCsv(params: {
     ...stats.concepts.map((c) =>
       [c.label, c.completedCount, c.totalCount, `${c.masteryPercent}%`].map(escapeCsv).join(',')
     ),
+    '',
+    ['ASESMEN FORMATIF (KUIS KONSEP)', 'Skor Terbaik', 'Persentase', 'Status'].map(escapeCsv).join(','),
+    ...CONCEPT_QUIZZES.map((q) => {
+      const rec = quizScores[q.id];
+      return [
+        q.title,
+        rec ? `${rec.score}/${rec.total}` : 'Belum Dikerjakan',
+        rec ? `${rec.bestPercent}%` : '0%',
+        rec ? (rec.bestPercent >= 70 ? 'Lulus' : 'Perlu Latihan') : 'Belum Mulai',
+      ]
+        .map(escapeCsv)
+        .join(',');
+    }),
     '',
     ['CAPAIAN ATP KURIKULUM MERDEKA', 'Elemen CP', 'Tujuan Pembelajaran', 'Capaian', 'Status']
       .map(escapeCsv)
@@ -99,6 +114,7 @@ export function exportStudentReportHtml(params: {
   const avgAtp = atpList.length
     ? Math.round(atpList.reduce((acc, a) => acc + a.percent, 0) / atpList.length)
     : 0;
+  const quizScores = progress.quizScores || {};
 
   const html = `<!doctype html>
 <html lang="id">
@@ -144,7 +160,19 @@ export function exportStudentReportHtml(params: {
         .join('')}
     </tbody>
   </table>
-  <h3>2. Capaian Alur Tujuan Pembelajaran (${faseMeta.label})</h3>
+  <h3>2. Asesmen Formatif (Kuis Konsep)</h3>
+  <table>
+    <thead><tr><th>Judul Kuis</th><th>Skor Terbaik</th><th>Persentase</th><th>Status</th></tr></thead>
+    <tbody>
+      ${CONCEPT_QUIZZES.map((q) => {
+        const rec = quizScores[q.id];
+        const cls = !rec ? 'todo' : rec.bestPercent >= 70 ? 'done' : 'prog';
+        const status = !rec ? 'Belum Dikerjakan' : rec.bestPercent >= 70 ? 'Tuntas' : 'Perlu Pengayaan';
+        return `<tr><td>${q.title}</td><td>${rec ? `${rec.score}/${rec.total}` : '-'}</td><td>${rec ? `${rec.bestPercent}%` : '0%'}</td><td><span class="badge ${cls}">${status}</span></td></tr>`;
+      }).join('')}
+    </tbody>
+  </table>
+  <h3>3. Capaian Alur Tujuan Pembelajaran (${faseMeta.label})</h3>
   <table>
     <thead><tr><th>Kode</th><th>Elemen CP</th><th>Tujuan Pembelajaran</th><th>Progres</th><th>Status</th></tr></thead>
     <tbody>
@@ -167,4 +195,52 @@ export function exportStudentReportHtml(params: {
 
   const safeName = (studentName || 'odibot').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   triggerDownload(`rapor-cetak-odibot-${safeName}.html`, html, 'text/html;charset=utf-8;');
+}
+
+export function exportFullClassReportCsv(params: {
+  roomTitle: string;
+  className: string;
+  roomCode: string;
+  students: Array<{
+    studentName: string;
+    completedCount: number;
+    totalAssigned: number;
+    totalStars: number;
+    quizScoreAvg: number;
+    currentLevelId: string;
+    updatedAt?: string;
+  }>;
+}) {
+  const { roomTitle, className, roomCode, students } = params;
+  const rows: string[] = [
+    ['LAPORAN REKAPITULASI KELAS LIVE - ODIBOT ADVENTURE'].map(escapeCsv).join(','),
+    ['Kode Ruang', roomCode].map(escapeCsv).join(','),
+    ['Judul Penugasan', roomTitle].map(escapeCsv).join(','),
+    ['Kelas / Rombel', className].map(escapeCsv).join(','),
+    ['Tanggal Ekspor', new Date().toLocaleDateString('id-ID')].map(escapeCsv).join(','),
+    '',
+    ['No', 'Nama Siswa', 'Misi Selesai', 'Target Misi', 'Persentase Tugas', 'Total Bintang', 'Rata-rata Kuis (%)', 'Level Aktif', 'Pembaruan Terakhir']
+      .map(escapeCsv)
+      .join(','),
+    ...students.map((s, idx) => {
+      const pct = s.totalAssigned > 0 ? Math.round((s.completedCount / s.totalAssigned) * 100) : 0;
+      return [
+        idx + 1,
+        s.studentName,
+        s.completedCount,
+        s.totalAssigned,
+        `${pct}%`,
+        s.totalStars,
+        `${s.quizScoreAvg}%`,
+        s.currentLevelId,
+        s.updatedAt ? new Date(s.updatedAt).toLocaleString('id-ID') : '-',
+      ]
+        .map(escapeCsv)
+        .join(',');
+    }),
+  ];
+
+  const bom = '\uFEFF';
+  const safeCode = (roomCode || 'kelas').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  triggerDownload(`rekap-kelas-${safeCode}.csv`, bom + rows.join('\n'), 'text/csv;charset=utf-8;');
 }

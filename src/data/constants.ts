@@ -1,1 +1,1 @@
-export const TOTAL_LEVELS_COUNT = 64;
+export const TOTAL_LEVELS_COUNT = 70;

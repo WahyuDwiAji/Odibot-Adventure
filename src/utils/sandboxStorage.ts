@@ -101,6 +101,7 @@ export function buildLevelFromSandbox(params: {
   const customTiles: TileData[][] = tiles.map((row) =>
     row.map((t) => ({
       ...t,
+      portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
       switchTargetCoords: t.switchTargetCoords
         ? t.switchTargetCoords.map((c) => ({ ...c }))
         : undefined,

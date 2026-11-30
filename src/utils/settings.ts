@@ -8,6 +8,8 @@ export interface AppSettings {
   textScale: TextScaleMode;
   reducedMotion: boolean;
   uiLanguage: UiLanguage;
+  colorblindMode: boolean;
+  ttsEnabled: boolean;
 }
 
 const STORAGE_KEY = 'odibot_settings_v1';
@@ -19,6 +21,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   textScale: 'normal',
   reducedMotion: false,
   uiLanguage: 'id',
+  colorblindMode: false,
+  ttsEnabled: false,
 };
 
 export function loadAppSettings(): AppSettings {
@@ -43,6 +47,8 @@ export function loadAppSettings(): AppSettings {
       textScale: parsed.textScale === 'large' ? 'large' : 'normal',
       reducedMotion: Boolean(parsed.reducedMotion),
       uiLanguage: parsed.uiLanguage === 'en' ? 'en' : 'id',
+      colorblindMode: Boolean(parsed.colorblindMode),
+      ttsEnabled: Boolean(parsed.ttsEnabled),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -61,4 +67,5 @@ export function applyDomAccessibilitySettings(settings: AppSettings): void {
   const root = document.documentElement;
   root.classList.toggle('odibot-text-lg', settings.textScale === 'large');
   root.classList.toggle('odibot-reduced-motion', settings.reducedMotion);
+  root.classList.toggle('odibot-colorblind', settings.colorblindMode);
 }

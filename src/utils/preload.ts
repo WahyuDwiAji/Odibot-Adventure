@@ -1,34 +1,88 @@
-// Centralized lazy chunk loaders with promise caching and idle background prefetching
-// Ensures initial TitleScreen stays lightweight while menu clicks open instantaneously.
+// Centralized lazy chunk loaders with retry resilience and safe idle prefetching
+// Ensures initial TitleScreen stays lightweight while menu clicks recover cleanly from transient fetch errors.
+
+async function retryDynamicImport<T>(loader: () => Promise<T>, retries = 2): Promise<T> {
+  try {
+    return await loader();
+  } catch (err) {
+    if (retries > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      return retryDynamicImport(loader, retries - 1);
+    }
+    throw err;
+  }
+}
+
+export function safePrefetch(loader: () => Promise<unknown>): void {
+  void loader().catch(() => {});
+}
 
 export const loadGameSession = () =>
-  import('../components/GameSession').then((m) => ({ default: m.GameSession }));
+  retryDynamicImport(() =>
+    import('../components/GameSession').then((m) => ({ default: m.GameSession }))
+  );
 export const loadVictoryModal = () =>
-  import('../components/VictoryModal').then((m) => ({ default: m.VictoryModal }));
+  retryDynamicImport(() =>
+    import('../components/VictoryModal').then((m) => ({ default: m.VictoryModal }))
+  );
 export const loadLevelSelectModal = () =>
-  import('../components/LevelSelectModal').then((m) => ({ default: m.LevelSelectModal }));
+  retryDynamicImport(() =>
+    import('../components/LevelSelectModal').then((m) => ({ default: m.LevelSelectModal }))
+  );
 export const loadHintModal = () =>
-  import('../components/HintModal').then((m) => ({ default: m.HintModal }));
+  retryDynamicImport(() =>
+    import('../components/HintModal').then((m) => ({ default: m.HintModal }))
+  );
 export const loadSandboxEditor = () =>
-  import('../components/SandboxEditor').then((m) => ({ default: m.SandboxEditor }));
+  retryDynamicImport(() =>
+    import('../components/SandboxEditor').then((m) => ({ default: m.SandboxEditor }))
+  );
 export const loadConceptModal = () =>
-  import('../components/ConceptModal').then((m) => ({ default: m.ConceptModal }));
+  retryDynamicImport(() =>
+    import('../components/ConceptModal').then((m) => ({ default: m.ConceptModal }))
+  );
 export const loadGoogleCloudSyncModal = () =>
-  import('../components/GoogleCloudSyncModal').then((m) => ({ default: m.GoogleCloudSyncModal }));
+  retryDynamicImport(() =>
+    import('../components/GoogleCloudSyncModal').then((m) => ({
+      default: m.GoogleCloudSyncModal,
+    }))
+  );
 export const loadSkinSelectorModal = () =>
-  import('../components/SkinSelectorModal').then((m) => ({ default: m.SkinSelectorModal }));
+  retryDynamicImport(() =>
+    import('../components/SkinSelectorModal').then((m) => ({
+      default: m.SkinSelectorModal,
+    }))
+  );
 export const loadGuideModal = () =>
-  import('../components/GuideModal').then((m) => ({ default: m.GuideModal }));
+  retryDynamicImport(() =>
+    import('../components/GuideModal').then((m) => ({ default: m.GuideModal }))
+  );
 export const loadLeaderboardModal = () =>
-  import('../components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }));
+  retryDynamicImport(() =>
+    import('../components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal }))
+  );
 export const loadInteractiveCodingTutorialModal = () =>
-  import('../components/InteractiveCodingTutorialModal').then((m) => ({
-    default: m.InteractiveCodingTutorialModal,
-  }));
+  retryDynamicImport(() =>
+    import('../components/InteractiveCodingTutorialModal').then((m) => ({
+      default: m.InteractiveCodingTutorialModal,
+    }))
+  );
 export const loadCurriculumModal = () =>
-  import('../components/CurriculumModal').then((m) => ({ default: m.CurriculumModal }));
+  retryDynamicImport(() =>
+    import('../components/CurriculumModal').then((m) => ({ default: m.CurriculumModal }))
+  );
 export const loadSettingsModal = () =>
-  import('../components/SettingsModal').then((m) => ({ default: m.SettingsModal }));
+  retryDynamicImport(() =>
+    import('../components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+  );
+export const loadAiLabModal = () =>
+  retryDynamicImport(() =>
+    import('../components/AiLabModal').then((m) => ({ default: m.AiLabModal }))
+  );
+export const loadConceptQuizModal = () =>
+  retryDynamicImport(() =>
+    import('../components/ConceptQuizModal').then((m) => ({ default: m.ConceptQuizModal }))
+  );
 
 let idlePrefetchStarted = false;
 let playingPrefetchStarted = false;
@@ -58,7 +112,7 @@ export function prefetchIdleChunks() {
 
   const start = () => {
     scheduleIdle(() => {
-      void loadGameSession();
+      safePrefetch(loadGameSession);
     }, 1200);
   };
 
@@ -77,7 +131,7 @@ export function prefetchPlayingModals() {
   playingPrefetchStarted = true;
 
   scheduleIdle(() => {
-    void loadVictoryModal();
-    void loadHintModal();
+    safePrefetch(loadVictoryModal);
+    safePrefetch(loadHintModal);
   }, 1400);
 }

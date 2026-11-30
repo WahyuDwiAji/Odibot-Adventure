@@ -24,14 +24,24 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isVerifiedOwner(userId) {
-      return isSignedIn()
-        && request.auth.uid == userId
-        && request.auth.token.email_verified == true;
+      return isVerifiedUser() && request.auth.uid == userId;
     }
 
     function isValidSkin(skinId) {
       return skinId in ['CYAN', 'NEON_VOLT', 'CYBER_PINK', 'EMERALD', 'GOLDEN'];
+    }
+
+    function isValidFase(fase) {
+      return fase in ['FASE_C', 'FASE_D', 'FASE_E'];
+    }
+
+    function isValidDir(dir) {
+      return dir in ['NORTH', 'EAST', 'SOUTH', 'WEST'];
     }
 
     // Validation Blueprint: Public Leaderboard Entry (Zero PII)
@@ -75,10 +85,10 @@ service cloud.firestore {
         && data.fastestLevelTitle.size() <= 80
         && data.completedMissions is int
         && data.completedMissions >= 0
-        && data.completedMissions <= 64
+        && data.completedMissions <= 80
         && data.totalStars is int
         && data.totalStars >= 0
-        && data.totalStars <= 192
+        && data.totalStars <= 240
         && data.updatedAt == request.time;
     }
 
@@ -105,6 +115,8 @@ service cloud.firestore {
           'unlockedZones',
           'completedLevels',
           'unlockedBadges',
+          'quizScores',
+          'joinedRoomCode',
           'stats',
           'updatedAt'
         ])
@@ -130,8 +142,198 @@ service cloud.firestore {
         && data.completedLevels.size() <= 100
         && data.unlockedBadges is map
         && data.unlockedBadges.size() <= 30
+        && (!('quizScores' in data) || (data.quizScores is map && data.quizScores.size() <= 20))
+        && (!('joinedRoomCode' in data) || (data.joinedRoomCode is string && data.joinedRoomCode.size() <= 16))
         && data.stats is map
         && data.stats.size() <= 10
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: Live Classroom Room
+    function isValidClassroom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'teacherUid',
+          'teacherName',
+          'className',
+          'schoolName',
+          'title',
+          'fase',
+          'levelIds',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'teacherUid',
+          'teacherName',
+          'className',
+          'schoolName',
+          'title',
+          'fase',
+          'levelIds',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomCode is string
+        && data.roomCode == roomCode
+        && data.roomCode.size() >= 4
+        && data.roomCode.size() <= 12
+        && isValidId(data.teacherUid)
+        && data.teacherName is string
+        && data.teacherName.size() >= 1
+        && data.teacherName.size() <= 60
+        && data.className is string
+        && data.className.size() >= 1
+        && data.className.size() <= 40
+        && data.schoolName is string
+        && data.schoolName.size() <= 80
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 100
+        && isValidFase(data.fase)
+        && data.levelIds is list
+        && data.levelIds.size() >= 1
+        && data.levelIds.size() <= 40
+        && data.levelIds[0] is string
+        && data.levelIds[0].size() <= 32
+        && data.status in ['ACTIVE', 'CLOSED']
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: Live Classroom Student Progress
+    function isValidClassroomStudent(data, roomCode, studentUid) {
+      return data.keys().hasAll([
+          'studentUid',
+          'roomCode',
+          'teacherUid',
+          'studentName',
+          'completedCount',
+          'totalAssigned',
+          'totalStars',
+          'quizScoreAvg',
+          'currentLevelId',
+          'completedLevelIds',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentUid',
+          'roomCode',
+          'teacherUid',
+          'studentName',
+          'completedCount',
+          'totalAssigned',
+          'totalStars',
+          'quizScoreAvg',
+          'currentLevelId',
+          'completedLevelIds',
+          'updatedAt'
+        ])
+        && isValidId(data.studentUid)
+        && data.studentUid == studentUid
+        && data.studentUid == request.auth.uid
+        && data.roomCode is string
+        && data.roomCode == roomCode
+        && isValidId(data.teacherUid)
+        && data.studentName is string
+        && data.studentName.size() >= 1
+        && data.studentName.size() <= 40
+        && data.completedCount is int
+        && data.completedCount >= 0
+        && data.completedCount <= 80
+        && data.totalAssigned is int
+        && data.totalAssigned >= 1
+        && data.totalAssigned <= 80
+        && data.totalStars is int
+        && data.totalStars >= 0
+        && data.totalStars <= 240
+        && data.quizScoreAvg is int
+        && data.quizScoreAvg >= 0
+        && data.quizScoreAvg <= 100
+        && data.currentLevelId is string
+        && data.currentLevelId.size() >= 1
+        && data.currentLevelId.size() <= 32
+        && data.completedLevelIds is list
+        && data.completedLevelIds.size() <= 80
+        && (data.completedLevelIds.size() == 0 || (data.completedLevelIds[0] is string && data.completedLevelIds[0].size() <= 32))
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: Community Sandbox Level
+    function isValidCommunityLevel(data, levelId) {
+      return data.keys().hasAll([
+          'id',
+          'authorUid',
+          'authorName',
+          'title',
+          'difficulty',
+          'fase',
+          'gridSize',
+          'startPos',
+          'startDir',
+          'maxBlocksFor3Stars',
+          'tilesFlat',
+          'likesCount',
+          'playsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'authorUid',
+          'authorName',
+          'title',
+          'difficulty',
+          'fase',
+          'gridSize',
+          'startPos',
+          'startDir',
+          'maxBlocksFor3Stars',
+          'tilesFlat',
+          'likesCount',
+          'playsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == levelId
+        && isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 40
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 60
+        && data.difficulty in ['MUDAH', 'SEDANG', 'SULIT']
+        && isValidFase(data.fase)
+        && data.gridSize is int
+        && data.gridSize >= 4
+        && data.gridSize <= 6
+        && data.startPos is map
+        && data.startPos.keys().hasAll(['x', 'y'])
+        && data.startPos.keys().hasOnly(['x', 'y'])
+        && data.startPos.x is int
+        && data.startPos.x >= 0
+        && data.startPos.x < data.gridSize
+        && data.startPos.y is int
+        && data.startPos.y >= 0
+        && data.startPos.y < data.gridSize
+        && isValidDir(data.startDir)
+        && data.maxBlocksFor3Stars is int
+        && data.maxBlocksFor3Stars >= 1
+        && data.maxBlocksFor3Stars <= 60
+        && data.tilesFlat is list
+        && data.tilesFlat.size() >= 16
+        && data.tilesFlat.size() <= 36
+        && data.tilesFlat[0] is map
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.likesCount <= 1000000
+        && data.playsCount is int
+        && data.playsCount >= 0
+        && data.playsCount <= 10000000
         && data.updatedAt == request.time;
     }
 
@@ -178,10 +380,163 @@ service cloud.firestore {
           'unlockedZones',
           'completedLevels',
           'unlockedBadges',
+          'quizScores',
+          'joinedRoomCode',
           'stats',
           'updatedAt'
         ]);
       allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+    }
+
+    // Live Classrooms (Teacher creates/manages; signed-in students join via roomCode)
+    match /classrooms/{roomCode} {
+      allow get: if isSignedIn() && isValidId(roomCode);
+      allow list: if isSignedIn() && resource.data.teacherUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(roomCode)
+        && incoming().teacherUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isValidClassroom(incoming(), roomCode);
+      allow update: if isVerifiedUser()
+        && isValidId(roomCode)
+        && existing().teacherUid == request.auth.uid
+        && isValidClassroom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'teacherName',
+          'className',
+          'schoolName',
+          'title',
+          'fase',
+          'levelIds',
+          'status',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(roomCode)
+        && existing().teacherUid == request.auth.uid;
+
+      match /students/{studentUid} {
+        allow get: if isSignedIn()
+          && isValidId(roomCode)
+          && isValidId(studentUid)
+          && (request.auth.uid == studentUid || resource.data.teacherUid == request.auth.uid);
+        allow list: if isSignedIn() && resource.data.teacherUid == request.auth.uid;
+        allow create: if isVerifiedOwner(studentUid)
+          && isValidId(roomCode)
+          && isValidId(studentUid)
+          && exists(/databases/$(database)/documents/classrooms/$(roomCode))
+          && get(/databases/$(database)/documents/classrooms/$(roomCode)).data.status == 'ACTIVE'
+          && incoming().teacherUid == get(/databases/$(database)/documents/classrooms/$(roomCode)).data.teacherUid
+          && isValidClassroomStudent(incoming(), roomCode, studentUid);
+        allow update: if isVerifiedOwner(studentUid)
+          && isValidId(roomCode)
+          && isValidId(studentUid)
+          && isValidClassroomStudent(incoming(), roomCode, studentUid)
+          && incoming().studentUid == existing().studentUid
+          && incoming().roomCode == existing().roomCode
+          && incoming().teacherUid == existing().teacherUid
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName',
+            'completedCount',
+            'totalAssigned',
+            'totalStars',
+            'quizScoreAvg',
+            'currentLevelId',
+            'completedLevelIds',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(roomCode)
+          && isValidId(studentUid)
+          && (request.auth.uid == studentUid || existing().teacherUid == request.auth.uid);
+      }
+    }
+
+    // Community Sandbox Hub Levels (Public read; verified author CRUD; atomic likes & plays)
+    match /community_levels/{levelId} {
+      allow get: if isValidId(levelId) && (resource == null || existing().likesCount >= 0);
+      allow list: if resource.data.likesCount >= 0;
+      allow create: if isVerifiedUser()
+        && isValidId(levelId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().playsCount == 0
+        && incoming().createdAt == request.time
+        && isValidCommunityLevel(incoming(), levelId);
+      allow update: if isVerifiedUser()
+        && isValidId(levelId)
+        && isValidCommunityLevel(incoming(), levelId)
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Author edits map metadata or tiles
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().likesCount == existing().likesCount
+            && incoming().playsCount == existing().playsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'authorName',
+              'title',
+              'difficulty',
+              'fase',
+              'gridSize',
+              'startPos',
+              'startDir',
+              'maxBlocksFor3Stars',
+              'tilesFlat',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Verified player records a play (+1)
+          (
+            incoming().playsCount == existing().playsCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['playsCount', 'updatedAt'])
+          )
+          ||
+          // Verified player toggles Like atomically with /likes/{uid}
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && (
+              (
+                incoming().likesCount == existing().likesCount + 1
+                && !exists(/databases/$(database)/documents/community_levels/$(levelId)/likes/$(request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/community_levels/$(levelId)/likes/$(request.auth.uid))
+              )
+              ||
+              (
+                incoming().likesCount == existing().likesCount - 1
+                && incoming().likesCount >= 0
+                && exists(/databases/$(database)/documents/community_levels/$(levelId)/likes/$(request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/community_levels/$(levelId)/likes/$(request.auth.uid))
+              )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(levelId)
+        && existing().authorUid == request.auth.uid;
+
+      match /likes/{userId} {
+        allow get: if isSignedIn() && isValidId(levelId) && request.auth.uid == userId;
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(levelId)
+          && incoming().keys().hasAll(['uid', 'createdAt'])
+          && incoming().keys().hasOnly(['uid', 'createdAt'])
+          && incoming().uid == userId
+          && incoming().createdAt == request.time
+          && getAfter(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount
+            == get(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount + 1;
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(levelId)
+          && getAfter(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount
+            == get(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount - 1;
+      }
     }
   }
 }

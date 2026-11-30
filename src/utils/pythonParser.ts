@@ -1,4 +1,4 @@
-import { BlockCommand } from '../types/game';
+import { BlockCommand, CompoundCondition } from '../types/game';
 
 export interface PythonParseResult {
   ok: boolean;
@@ -18,13 +18,100 @@ interface ParsedLine {
   text: string;
 }
 
+type ParsedAtom =
+  | {
+      kind: 'COLOR';
+      color: 'BLUE' | 'YELLOW';
+      negate: boolean;
+    }
+  | {
+      kind: 'OBSTACLE';
+      negate: boolean;
+    }
+  | {
+      kind: 'VAR';
+      varName: string;
+      varOperator: '>' | '<' | '==' | '>=';
+      varValue: number;
+      negate: boolean;
+    };
+
+function parseConditionAtom(rawExpr: string): ParsedAtom | null {
+  let expr = rawExpr.trim();
+  let negate = false;
+
+  const notParen = expr.match(/^not\s*\((.+)\)$/i);
+  if (notParen) {
+    negate = true;
+    expr = notParen[1].trim();
+  } else if (/^not\s+/i.test(expr)) {
+    negate = true;
+    expr = expr.replace(/^not\s+/i, '').trim();
+  }
+  if (expr.startsWith('(') && expr.endsWith(')')) {
+    expr = expr.slice(1, -1).trim();
+  }
+
+  const colorMatch = expr.match(
+    /^(?:robot|kodi)\.sensor_ubin\(\s*\)\s*(==|!=)\s*["'](BIRU|KUNING|BLUE|YELLOW)["']$/i
+  );
+  if (colorMatch) {
+    const isNeq = colorMatch[1] === '!=';
+    const rawCol = colorMatch[2].toUpperCase();
+    const color = rawCol === 'KUNING' || rawCol === 'YELLOW' ? 'YELLOW' : 'BLUE';
+    return {
+      kind: 'COLOR',
+      color,
+      negate: negate ? !isNeq : isNeq,
+    };
+  }
+
+  if (/^(?:robot|kodi)\.sensor_depan_terhalang\(\s*\)$/.test(expr)) {
+    return { kind: 'OBSTACLE', negate };
+  }
+
+  const varMatch = expr.match(/^([a-zA-Z_]\w*)\s*(>=|==|>|<)\s*(-?\d+)$/);
+  if (varMatch) {
+    return {
+      kind: 'VAR',
+      varName: varMatch[1],
+      varOperator: varMatch[2] as '>' | '<' | '==' | '>=',
+      varValue: parseInt(varMatch[3], 10),
+      negate,
+    };
+  }
+
+  return null;
+}
+
+function atomToCompoundCondition(atom: ParsedAtom): CompoundCondition {
+  if (atom.kind === 'COLOR') {
+    return {
+      kind: atom.color === 'BLUE' ? 'IS_BLUE' : 'IS_YELLOW',
+      negate: atom.negate || undefined,
+    };
+  }
+  if (atom.kind === 'OBSTACLE') {
+    return {
+      kind: 'IS_OBSTACLE_AHEAD',
+      negate: atom.negate || undefined,
+    };
+  }
+  return {
+    kind: 'VAR',
+    negate: atom.negate || undefined,
+    varName: atom.varName,
+    varOperator: atom.varOperator,
+    varValue: atom.varValue,
+  };
+}
+
 export function parsePythonToBlocks(source: string): PythonParseResult {
   const rawLines = source.replace(/\r\n/g, '\n').split('\n');
   const lines: ParsedLine[] = [];
 
   for (let i = 0; i < rawLines.length; i++) {
     const raw = rawLines[i];
-    // Strip trailing inline comments outside quotes
     let cleaned = '';
     let inQuotes: '"' | "'" | null = null;
     for (let c = 0; c < raw.length; c++) {
@@ -40,7 +127,6 @@ export function parsePythonToBlocks(source: string): PythonParseResult {
     const trimmed = cleaned.trim();
     if (!trimmed) continue;
 
-    // Ignore boilerplate main guard and metadata init comments already handled by level
     if (trimmed === 'if __name__ == "__main__":' || trimmed === "if __name__ == '__main__':") {
       continue;
     }
@@ -74,12 +160,10 @@ export function parsePythonToBlocks(source: string): PythonParseResult {
 
       const txt = cur.text;
 
-      // Top-level def handler breaks out if we were inside another section
       if (txt.startsWith('def ')) {
         break;
       }
 
-      // Skip boilerplate `main()` call from `if __name__ == "__main__":`
       if (txt === 'main()' && cur.indent >= 4) {
         idx++;
         continue;
@@ -155,7 +239,6 @@ export function parsePythonToBlocks(source: string): PythonParseResult {
         continue;
       }
 
-      // List literal initialization at top level (already defined in level, ignore cleanly)
       if (/^[a-zA-Z_]\w*\s*=\s*\[.*\]$/.test(txt)) {
         idx++;
         continue;
@@ -206,104 +289,76 @@ export function parsePythonToBlocks(source: string): PythonParseResult {
         continue;
       }
 
-      // 6. if sensor_ubin == / != "BIRU" | "KUNING":
-      const colorIfMatch = txt.match(
-        /^if\s+(?:robot|kodi)\.sensor_ubin\(\s*\)\s*(==|!=)\s*["'](BIRU|KUNING|BLUE|YELLOW)["']\s*:$/i
-      );
-      if (colorIfMatch) {
-        const isNot = colorIfMatch[1] === '!=';
-        const rawCol = colorIfMatch[2].toUpperCase();
-        const color = rawCol === 'KUNING' || rawCol === 'YELLOW' ? 'YELLOW' : 'BLUE';
-        const thenRes = parseBlockSequence(idx + 1, cur.indent + 1);
-        let nextIdx = thenRes.nextIndex;
-        let elseBlocks: BlockCommand[] | undefined;
+      // 6. General `if <cond1> [and|or <cond2>]:`
+      const generalIfMatch = txt.match(/^if\s+(.+)\s*:$/);
+      if (generalIfMatch) {
+        const fullCond = generalIfMatch[1].trim();
+        const compoundSplit = fullCond.match(/^(.+?)\s+(and|or)\s+(.+)$/i);
+        const primaryAtom = parseConditionAtom(compoundSplit ? compoundSplit[1] : fullCond);
+        const secondAtom = compoundSplit ? parseConditionAtom(compoundSplit[3]) : null;
 
-        if (
-          nextIdx < lines.length &&
-          lines[nextIdx].indent === cur.indent &&
-          lines[nextIdx].text === 'else:'
-        ) {
-          const elseRes = parseBlockSequence(nextIdx + 1, cur.indent + 1);
-          elseBlocks = elseRes.blocks;
-          nextIdx = elseRes.nextIndex;
+        if (primaryAtom && (!compoundSplit || secondAtom)) {
+          const thenRes = parseBlockSequence(idx + 1, cur.indent + 1);
+          let nextIdx = thenRes.nextIndex;
+          let elseBlocks: BlockCommand[] | undefined;
+
+          if (
+            nextIdx < lines.length &&
+            lines[nextIdx].indent === cur.indent &&
+            lines[nextIdx].text === 'else:'
+          ) {
+            const elseRes = parseBlockSequence(nextIdx + 1, cur.indent + 1);
+            elseBlocks = elseRes.blocks;
+            nextIdx = elseRes.nextIndex;
+          }
+
+          const logicOp: 'AND' | 'OR' | undefined = compoundSplit
+            ? (compoundSplit[2].toUpperCase() as 'AND' | 'OR')
+            : undefined;
+          const secondCondition = secondAtom ? atomToCompoundCondition(secondAtom) : undefined;
+
+          if (primaryAtom.kind === 'COLOR') {
+            result.push({
+              id: uid(),
+              type: 'IF_COLOR',
+              conditionColor: primaryAtom.color,
+              conditionType: primaryAtom.color === 'BLUE' ? 'IS_BLUE' : 'IS_YELLOW',
+              negateCondition: primaryAtom.negate || undefined,
+              logicOperator: logicOp,
+              secondCondition,
+              children: thenRes.blocks,
+              elseChildren: elseBlocks,
+            });
+          } else if (primaryAtom.kind === 'OBSTACLE') {
+            result.push({
+              id: uid(),
+              type: 'IF_OBSTACLE',
+              conditionType: 'IS_OBSTACLE_AHEAD',
+              negateCondition: primaryAtom.negate || undefined,
+              logicOperator: logicOp,
+              secondCondition,
+              children: thenRes.blocks,
+              elseChildren: elseBlocks,
+            });
+          } else {
+            result.push({
+              id: uid(),
+              type: 'IF_VAR',
+              varName: primaryAtom.varName,
+              varOperator: primaryAtom.varOperator,
+              varValue: primaryAtom.varValue,
+              negateCondition: primaryAtom.negate || undefined,
+              logicOperator: logicOp,
+              secondCondition,
+              children: thenRes.blocks,
+              elseChildren: elseBlocks,
+            });
+          }
+          idx = nextIdx;
+          continue;
         }
-
-        result.push({
-          id: uid(),
-          type: 'IF_COLOR',
-          conditionColor: color,
-          conditionType: color === 'BLUE' ? 'IS_BLUE' : 'IS_YELLOW',
-          negateCondition: isNot || undefined,
-          children: thenRes.blocks,
-          elseChildren: elseBlocks,
-        });
-        idx = nextIdx;
-        continue;
       }
 
-      // 7. if [not] robot.sensor_depan_terhalang():
-      const obsIfMatch = txt.match(
-        /^if\s+(not\s+)?(?:robot|kodi)\.sensor_depan_terhalang\(\s*\)\s*:$/
-      );
-      if (obsIfMatch) {
-        const isNot = Boolean(obsIfMatch[1]);
-        const thenRes = parseBlockSequence(idx + 1, cur.indent + 1);
-        let nextIdx = thenRes.nextIndex;
-        let elseBlocks: BlockCommand[] | undefined;
-
-        if (
-          nextIdx < lines.length &&
-          lines[nextIdx].indent === cur.indent &&
-          lines[nextIdx].text === 'else:'
-        ) {
-          const elseRes = parseBlockSequence(nextIdx + 1, cur.indent + 1);
-          elseBlocks = elseRes.blocks;
-          nextIdx = elseRes.nextIndex;
-        }
-
-        result.push({
-          id: uid(),
-          type: 'IF_OBSTACLE',
-          conditionType: 'IS_OBSTACLE_AHEAD',
-          negateCondition: isNot || undefined,
-          children: thenRes.blocks,
-          elseChildren: elseBlocks,
-        });
-        idx = nextIdx;
-        continue;
-      }
-
-      // 8. if var op val:
-      const varIfMatch = txt.match(/^if\s+([a-zA-Z_]\w*)\s*(>=|==|>|<)\s*(-?\d+)\s*:$/);
-      if (varIfMatch) {
-        const thenRes = parseBlockSequence(idx + 1, cur.indent + 1);
-        let nextIdx = thenRes.nextIndex;
-        let elseBlocks: BlockCommand[] | undefined;
-
-        if (
-          nextIdx < lines.length &&
-          lines[nextIdx].indent === cur.indent &&
-          lines[nextIdx].text === 'else:'
-        ) {
-          const elseRes = parseBlockSequence(nextIdx + 1, cur.indent + 1);
-          elseBlocks = elseRes.blocks;
-          nextIdx = elseRes.nextIndex;
-        }
-
-        result.push({
-          id: uid(),
-          type: 'IF_VAR',
-          varName: varIfMatch[1],
-          varOperator: varIfMatch[2] as '>' | '<' | '==' | '>=',
-          varValue: parseInt(varIfMatch[3], 10),
-          children: thenRes.blocks,
-          elseChildren: elseBlocks,
-        });
-        idx = nextIdx;
-        continue;
-      }
-
-      // Unrecognized line
       if (txt === 'else:') {
         errors.push({
           line: cur.lineNum,

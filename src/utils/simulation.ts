@@ -1,9 +1,11 @@
 import {
   BlockCommand,
+  CompoundCondition,
   Direction,
   ExecutionStep,
   LevelDefinition,
   TileData,
+  TileType,
 } from '../types/game';
 
 const DIRS: Direction[] = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
@@ -31,6 +33,18 @@ export function getForwardCoord(x: number, y: number, dir: Direction): { x: numb
   }
 }
 
+function cloneTiles(grid: TileData[][]): TileData[][] {
+  return grid.map((row) =>
+    row.map((t) => ({
+      ...t,
+      portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+      switchTargetCoords: t.switchTargetCoords
+        ? t.switchTargetCoords.map((c) => ({ ...c }))
+        : undefined,
+    }))
+  );
+}
+
 export interface SimulationResult {
   steps: ExecutionStep[];
   success: boolean;
@@ -47,9 +61,7 @@ export function runSimulation(
   f2Blocks: BlockCommand[] = []
 ): SimulationResult {
   // Deep clone tiles
-  const tiles: TileData[][] = level.tiles.map((row) =>
-    row.map((t) => ({ ...t }))
-  );
+  const tiles: TileData[][] = cloneTiles(level.tiles);
 
   let totalCrystalsInLevel = 0;
   tiles.forEach((row) => {
@@ -75,6 +87,60 @@ export function runSimulation(
   let failed = false;
   let failureReason = '';
 
+  function canPushCrate(
+    crateX: number,
+    crateY: number,
+    dir: Direction
+  ): { ok: boolean; destX: number; destY: number; reason?: string } {
+    const dest = getForwardCoord(crateX, crateY, dir);
+    if (
+      dest.x < 0 ||
+      dest.x >= level.gridWidth ||
+      dest.y < 0 ||
+      dest.y >= level.gridHeight
+    ) {
+      return {
+        ok: false,
+        destX: dest.x,
+        destY: dest.y,
+        reason: 'Peti tidak bisa didorong keluar dari batas arena.',
+      };
+    }
+    const crateTile = tiles[crateY][crateX];
+    const destTile = tiles[dest.y]?.[dest.x];
+    if (!destTile) {
+      return { ok: false, destX: dest.x, destY: dest.y, reason: 'Ubin tujuan peti tidak valid.' };
+    }
+    if (destTile.hasCrate) {
+      return {
+        ok: false,
+        destX: dest.x,
+        destY: dest.y,
+        reason: 'Dua peti tidak dapat didorong bersamaan!',
+      };
+    }
+    if (destTile.type === 'EMPTY') {
+      return { ok: true, destX: dest.x, destY: dest.y };
+    }
+    if (destTile.height !== crateTile.height) {
+      return {
+        ok: false,
+        destX: dest.x,
+        destY: dest.y,
+        reason: 'Peti terhalang perbedaan ketinggian tebing!',
+      };
+    }
+    if (destTile.type === 'HAZARD' && destTile.isHazardActive) {
+      return {
+        ok: false,
+        destX: dest.x,
+        destY: dest.y,
+        reason: 'Peti tidak bisa didorong menembus laser aktif!',
+      };
+    }
+    return { ok: true, destX: dest.x, destY: dest.y };
+  }
+
   function isObstacleAhead(): boolean {
     const forward = getForwardCoord(currentPos.x, currentPos.y, currentDir);
     if (
@@ -94,6 +160,9 @@ export function runSimulation(
     }
     if (targetTile.type === 'HAZARD' && targetTile.isHazardActive) {
       return true;
+    }
+    if (targetTile.hasCrate) {
+      return !canPushCrate(forward.x, forward.y, currentDir).ok;
     }
     return false;
   }
@@ -118,6 +187,165 @@ export function runSimulation(
     }
   }
 
+  function evalSecondCondition(cond: CompoundCondition): { matched: boolean; label: string } {
+    let raw = false;
+    let baseLabel = '';
+    if (cond.kind === 'IS_BLUE') {
+      raw = tiles[currentPos.y]?.[currentPos.x]?.type === 'COLOR_BLUE';
+      baseLabel = 'Ubin Biru';
+    } else if (cond.kind === 'IS_YELLOW') {
+      raw = tiles[currentPos.y]?.[currentPos.x]?.type === 'COLOR_YELLOW';
+      baseLabel = 'Ubin Kuning';
+    } else if (cond.kind === 'IS_OBSTACLE_AHEAD') {
+      raw = isObstacleAhead();
+      baseLabel = 'Ada Halangan';
+    } else {
+      const vn = cond.varName || 'baterai';
+      const op = cond.varOperator || '>';
+      const vv = typeof cond.varValue === 'number' ? cond.varValue : 0;
+      raw = checkVarCondition(vn, op, vv);
+      baseLabel = `${vn} ${op} ${vv}`;
+    }
+    const matched = cond.negate ? !raw : raw;
+    const label = cond.negate ? `NOT(${baseLabel})` : baseLabel;
+    return { matched, label };
+  }
+
+  function combineWithLogic(
+    primary: boolean,
+    primaryLabel: string,
+    block: BlockCommand
+  ): { matched: boolean; fullLabel: string } {
+    if (!block.logicOperator || !block.secondCondition) {
+      return { matched: primary, fullLabel: primaryLabel };
+    }
+    const sec = evalSecondCondition(block.secondCondition);
+    const matched = block.logicOperator === 'AND' ? primary && sec.matched : primary || sec.matched;
+    return {
+      matched,
+      fullLabel: `${primaryLabel} ${block.logicOperator} ${sec.label}`,
+    };
+  }
+
+  function activateSwitchAt(
+    sx: number,
+    sy: number,
+    changes: NonNullable<ExecutionStep['tileStateChanges']>,
+    forceActive?: boolean
+  ): boolean {
+    const swTile = tiles[sy]?.[sx];
+    if (!swTile || swTile.type !== 'SWITCH') return false;
+    swTile.isSwitchActive = forceActive !== undefined ? forceActive : !swTile.isSwitchActive;
+    if (variables['saklar_aktif'] !== undefined) {
+      variables['saklar_aktif'] = swTile.isSwitchActive ? 1 : 0;
+    }
+    if (variables['saklar1'] !== undefined || variables['saklar2'] !== undefined) {
+      if (sx <= 2 && variables['saklar1'] !== undefined) {
+        variables['saklar1'] = swTile.isSwitchActive ? 1 : 0;
+      } else if (variables['saklar2'] !== undefined) {
+        variables['saklar2'] = swTile.isSwitchActive ? 1 : 0;
+      } else if (variables['saklar1'] !== undefined) {
+        variables['saklar1'] = swTile.isSwitchActive ? 1 : 0;
+      }
+    }
+    changes.push({ x: sx, y: sy, isSwitchActive: swTile.isSwitchActive });
+
+    if (swTile.switchTargetCoords && swTile.switchTargetCoords.length > 0) {
+      swTile.switchTargetCoords.forEach((coord) => {
+        const targetT = tiles[coord.y]?.[coord.x];
+        if (targetT && targetT.type === 'HAZARD') {
+          targetT.isHazardActive =
+            forceActive !== undefined ? !forceActive : !targetT.isHazardActive;
+          changes.push({
+            x: coord.x,
+            y: coord.y,
+            isHazardActive: targetT.isHazardActive,
+          });
+        }
+      });
+    } else {
+      tiles.forEach((row, ry) => {
+        row.forEach((targetT, rx) => {
+          if (targetT.type === 'HAZARD') {
+            targetT.isHazardActive = !swTile.isSwitchActive;
+            changes.push({
+              x: rx,
+              y: ry,
+              isHazardActive: targetT.isHazardActive,
+            });
+          }
+        });
+      });
+    }
+    return Boolean(swTile.isSwitchActive);
+  }
+
+  function findPortalDestination(px: number, py: number): { x: number; y: number } | null {
+    const pTile = tiles[py]?.[px];
+    if (!pTile || pTile.type !== 'PORTAL') return null;
+    if (pTile.portalTarget) {
+      const target = tiles[pTile.portalTarget.y]?.[pTile.portalTarget.x];
+      if (target && target.type !== 'EMPTY') {
+        return { x: pTile.portalTarget.x, y: pTile.portalTarget.y };
+      }
+    }
+    const pairId = pTile.portalPairId ?? 1;
+    for (let y = 0; y < level.gridHeight; y++) {
+      for (let x = 0; x < level.gridWidth; x++) {
+        if (x === px && y === py) continue;
+        const candidate = tiles[y]?.[x];
+        if (candidate?.type === 'PORTAL' && (candidate.portalPairId ?? 1) === pairId) {
+          return { x, y };
+        }
+      }
+    }
+    return null;
+  }
+
+  function applyLandingEffects(
+    tileChanges: NonNullable<ExecutionStep['tileStateChanges']>
+  ): string[] {
+    const notes: string[] = [];
+    const landedTile = tiles[currentPos.y]?.[currentPos.x];
+    if (!landedTile) return notes;
+
+    if (landedTile.type === 'CHARGER' && !landedTile.isChargerUsed) {
+      landedTile.isChargerUsed = true;
+      tileChanges.push({ x: currentPos.x, y: currentPos.y, isChargerUsed: true });
+      if (variables['baterai'] !== undefined) {
+        variables['baterai'] += 4;
+        notes.push('Baterai terisi +4 di Pad Charger!');
+      } else {
+        variables['baterai'] = 4;
+        notes.push('Energi terisi +4 di Pad Charger!');
+      }
+    }
+
+    if (landedTile.type === 'PORTAL') {
+      const dest = findPortalDestination(currentPos.x, currentPos.y);
+      if (dest) {
+        currentPos = { x: dest.x, y: dest.y };
+        currentHeight = tiles[dest.y]?.[dest.x]?.height ?? currentHeight;
+        notes.push(`Teleportasi kuantum ke (${dest.x}, ${dest.y})!`);
+      }
+    }
+
+    return notes;
+  }
+
+  function pushStep(
+    step: Omit<ExecutionStep, 'tilesSnapshot' | 'variablesSnapshot' | 'listsSnapshot'>
+  ) {
+    steps.push({
+      ...step,
+      tilesSnapshot: cloneTiles(tiles),
+      variablesSnapshot: { ...variables },
+      listsSnapshot: Object.fromEntries(
+        Object.entries(lists).map(([k, arr]) => [k, [...arr]])
+      ),
+    });
+  }
+
   function executeBlockList(
     blocks: BlockCommand[],
     scope: 'MAIN' | 'F1' | 'F2',
@@ -125,19 +353,18 @@ export function runSimulation(
   ) {
     if (failed || executionCount >= MAX_STEPS) return;
     if (depth > 12) {
-      steps.push({
+      pushStep({
         blockId: blocks[0]?.id || 'recursion-limit',
         scope,
         action: scope === 'F1' ? 'CALL_F1' : scope === 'F2' ? 'CALL_F2' : 'REPEAT',
         robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
         crystalsCollected,
-        variablesSnapshot: { ...variables },
-        listsSnapshot: { ...lists },
         status: 'BLOCKED',
         message: 'Fungsi memanggil dirinya sendiri terlalu banyak (infinite recursion)!',
       });
       failed = true;
-      failureReason = 'Batas pemanggilan fungsi berulang tercapai! Jangan panggil F1/F2 di dalam dirinya sendiri tanpa henti.';
+      failureReason =
+        'Batas pemanggilan fungsi berulang tercapai! Jangan panggil F1/F2 di dalam dirinya sendiri tanpa henti.';
       return;
     }
 
@@ -148,22 +375,20 @@ export function runSimulation(
         case 'MOVE_FORWARD': {
           executionCount++;
 
-          // Check battery if level has battery variable
           if (variables['baterai'] !== undefined) {
             if (variables['baterai'] <= 0) {
-              steps.push({
+              pushStep({
                 blockId: block.id,
                 scope,
                 action: 'MOVE_FORWARD',
                 robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
                 crystalsCollected,
-                variablesSnapshot: { ...variables },
-                listsSnapshot: { ...lists },
                 status: 'OUT_OF_ENERGY',
                 message: 'Baterai Kodi habis! Perhatikan penggunaan energi.',
               });
               failed = true;
-              failureReason = 'Baterai robot habis sebelum sampai tujuan! Gunakan loop atau optimasi langkah.';
+              failureReason =
+                'Baterai robot habis sebelum sampai tujuan! Gunakan loop, charger, atau optimasi langkah.';
               return;
             }
             variables['baterai'] -= 1;
@@ -171,7 +396,6 @@ export function runSimulation(
 
           const fwd = getForwardCoord(currentPos.x, currentPos.y, currentDir);
 
-          // Check out of bounds / empty abyss
           if (
             fwd.x < 0 ||
             fwd.x >= level.gridWidth ||
@@ -180,14 +404,12 @@ export function runSimulation(
             !tiles[fwd.y]?.[fwd.x] ||
             tiles[fwd.y][fwd.x].type === 'EMPTY'
           ) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'MOVE_FORWARD',
               robotState: { x: fwd.x, y: fwd.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'FALLEN',
               message: 'Kodi jatuh keluar dari platform stasiun luar angkasa!',
             });
@@ -198,16 +420,13 @@ export function runSimulation(
 
           const targetTile = tiles[fwd.y][fwd.x];
 
-          // Check height difference
           if (targetTile.height > currentHeight) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'MOVE_FORWARD',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Kodi menabrak tebing! Gunakan blok "Lompat" untuk mendaki.',
             });
@@ -217,14 +436,12 @@ export function runSimulation(
           }
 
           if (targetTile.height < currentHeight) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'MOVE_FORWARD',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Ketinggian terlalu curam untuk melangkah! Gunakan "Lompat" untuk turun dengan aman.',
             });
@@ -233,16 +450,13 @@ export function runSimulation(
             return;
           }
 
-          // Check hazard
           if (targetTile.type === 'HAZARD' && targetTile.isHazardActive) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'MOVE_FORWARD',
               robotState: { x: fwd.x, y: fwd.y, height: targetTile.height, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'ZAPPED',
               message: 'Kodi terkena sengatan laser merah!',
             });
@@ -251,22 +465,73 @@ export function runSimulation(
             return;
           }
 
+          const tileChanges: NonNullable<ExecutionStep['tileStateChanges']> = [];
+          const extraNotes: string[] = [];
+
+          // Handle pushable crate
+          if (targetTile.hasCrate) {
+            const pushCheck = canPushCrate(fwd.x, fwd.y, currentDir);
+            if (!pushCheck.ok) {
+              pushStep({
+                blockId: block.id,
+                scope,
+                action: 'MOVE_FORWARD',
+                robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
+                crystalsCollected,
+                status: 'BLOCKED',
+                message: pushCheck.reason || 'Peti terhalang dan tidak dapat didorong!',
+              });
+              failed = true;
+              failureReason = pushCheck.reason || 'Peti tidak dapat didorong ke depan.';
+              return;
+            }
+
+            const destTile = tiles[pushCheck.destY][pushCheck.destX];
+            targetTile.hasCrate = false;
+            tileChanges.push({ x: fwd.x, y: fwd.y, hasCrate: false });
+
+            if (destTile.type === 'EMPTY') {
+              // Crate fills abyss into walkable PATH
+              destTile.type = 'PATH' as TileType;
+              destTile.height = targetTile.height;
+              destTile.hasCrate = false;
+              tileChanges.push({
+                x: pushCheck.destX,
+                y: pushCheck.destY,
+                type: 'PATH',
+                height: destTile.height,
+                hasCrate: false,
+              });
+              extraNotes.push('Peti mengisi jurang menjadi jembatan!');
+            } else {
+              destTile.hasCrate = true;
+              tileChanges.push({ x: pushCheck.destX, y: pushCheck.destY, hasCrate: true });
+              if (destTile.type === 'SWITCH') {
+                activateSwitchAt(pushCheck.destX, pushCheck.destY, tileChanges, true);
+                extraNotes.push('Peti menekan saklar & menonaktifkan laser!');
+              } else {
+                extraNotes.push('Mendorong peti ke depan.');
+              }
+            }
+          }
+
           currentPos = fwd;
           currentHeight = targetTile.height;
           if (variables['langkah'] !== undefined) {
             variables['langkah'] += 1;
           }
 
-          steps.push({
+          extraNotes.push(...applyLandingEffects(tileChanges));
+
+          pushStep({
             blockId: block.id,
             scope,
             action: 'MOVE_FORWARD',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
+            tileStateChanges: tileChanges.length > 0 ? tileChanges : undefined,
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
-            message: 'Maju satu langkah.',
+            message: extraNotes.length > 0 ? extraNotes.join(' ') : 'Maju satu langkah.',
           });
           break;
         }
@@ -274,14 +539,12 @@ export function runSimulation(
         case 'TURN_LEFT': {
           executionCount++;
           currentDir = turnLeft(currentDir);
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'TURN_LEFT',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: 'Putar kiri 90 derajat.',
           });
@@ -291,14 +554,12 @@ export function runSimulation(
         case 'TURN_RIGHT': {
           executionCount++;
           currentDir = turnRight(currentDir);
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'TURN_RIGHT',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: 'Putar kanan 90 derajat.',
           });
@@ -317,14 +578,12 @@ export function runSimulation(
             !tiles[fwd.y]?.[fwd.x] ||
             tiles[fwd.y][fwd.x].type === 'EMPTY'
           ) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'JUMP',
               robotState: { x: fwd.x, y: fwd.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'FALLEN',
               message: 'Kodi melompat keluar dari stasiun!',
             });
@@ -335,31 +594,43 @@ export function runSimulation(
 
           const targetTile = tiles[fwd.y][fwd.x];
           if (targetTile.height > currentHeight + 1) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'JUMP',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Dinding terlalu tinggi untuk dilompati!',
             });
             failed = true;
-            failureReason = 'Dinding terlalu tinggi (+2 tingkat). Lompatan hanya bisa menjangkau selisih 1 tingkat.';
+            failureReason =
+              'Dinding terlalu tinggi (+2 tingkat). Lompatan hanya bisa menjangkau selisih 1 tingkat.';
+            return;
+          }
+
+          if (targetTile.hasCrate) {
+            pushStep({
+              blockId: block.id,
+              scope,
+              action: 'JUMP',
+              robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
+              crystalsCollected,
+              status: 'BLOCKED',
+              message: 'Ada peti di depan! Gunakan "Maju" untuk mendorongnya.',
+            });
+            failed = true;
+            failureReason = 'Tidak bisa melompat langsung ke atas ubin yang berisi peti.';
             return;
           }
 
           if (targetTile.type === 'HAZARD' && targetTile.isHazardActive) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'JUMP',
               robotState: { x: fwd.x, y: fwd.y, height: targetTile.height, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'ZAPPED',
               message: 'Kodi terkena sengatan laser merah!',
             });
@@ -374,16 +645,18 @@ export function runSimulation(
             variables['langkah'] += 1;
           }
 
-          steps.push({
+          const tileChanges: NonNullable<ExecutionStep['tileStateChanges']> = [];
+          const extraNotes = applyLandingEffects(tileChanges);
+
+          pushStep({
             blockId: block.id,
             scope,
             action: 'JUMP',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
+            tileStateChanges: tileChanges.length > 0 ? tileChanges : undefined,
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
-            message: 'Melompat!',
+            message: extraNotes.length > 0 ? `Melompat! ${extraNotes.join(' ')}` : 'Melompat!',
           });
           break;
         }
@@ -399,7 +672,7 @@ export function runSimulation(
               variables['kristal'] += 1;
             }
 
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'COLLECT',
@@ -408,20 +681,16 @@ export function runSimulation(
                 { x: currentPos.x, y: currentPos.y, hasCrystal: false },
               ],
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'SUCCESS',
               message: 'Berhasil mengumpulkan 1 Kristal Biner!',
             });
           } else {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'COLLECT',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'NOTHING_TO_COLLECT',
               message: 'Tidak ada kristal di ubin ini.',
             });
@@ -433,80 +702,27 @@ export function runSimulation(
           executionCount++;
           const tile = tiles[currentPos.y]?.[currentPos.x];
           if (tile && tile.type === 'SWITCH') {
-            tile.isSwitchActive = !tile.isSwitchActive;
-            if (variables['saklar_aktif'] !== undefined) {
-              variables['saklar_aktif'] = tile.isSwitchActive ? 1 : 0;
-            }
-            if (variables['saklar1'] !== undefined || variables['saklar2'] !== undefined) {
-              if (currentPos.x <= 2 && variables['saklar1'] !== undefined) {
-                variables['saklar1'] = tile.isSwitchActive ? 1 : 0;
-              } else if (variables['saklar2'] !== undefined) {
-                variables['saklar2'] = tile.isSwitchActive ? 1 : 0;
-              } else if (variables['saklar1'] !== undefined) {
-                variables['saklar1'] = tile.isSwitchActive ? 1 : 0;
-              }
-            }
-
-            const changes: {
-              x: number;
-              y: number;
-              hasCrystal?: boolean;
-              isSwitchActive?: boolean;
-              isHazardActive?: boolean;
-            }[] = [
-              { x: currentPos.x, y: currentPos.y, isSwitchActive: tile.isSwitchActive },
-            ];
-
-            if (tile.switchTargetCoords && tile.switchTargetCoords.length > 0) {
-              tile.switchTargetCoords.forEach((coord) => {
-                const targetT = tiles[coord.y]?.[coord.x];
-                if (targetT && targetT.type === 'HAZARD') {
-                  targetT.isHazardActive = !targetT.isHazardActive;
-                  changes.push({
-                    x: coord.x,
-                    y: coord.y,
-                    isHazardActive: targetT.isHazardActive,
-                  });
-                }
-              });
-            } else {
-              tiles.forEach((row, ry) => {
-                row.forEach((targetT, rx) => {
-                  if (targetT.type === 'HAZARD') {
-                    targetT.isHazardActive = !tile.isSwitchActive;
-                    changes.push({
-                      x: rx,
-                      y: ry,
-                      isHazardActive: targetT.isHazardActive,
-                    });
-                  }
-                });
-              });
-            }
-
-            steps.push({
+            const changes: NonNullable<ExecutionStep['tileStateChanges']> = [];
+            const nowActive = activateSwitchAt(currentPos.x, currentPos.y, changes);
+            pushStep({
               blockId: block.id,
               scope,
               action: 'TOGGLE_SWITCH',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               tileStateChanges: changes,
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'SUCCESS',
-              message: tile.isSwitchActive
+              message: nowActive
                 ? 'Saklar ditekan! Gerbang laser dinonaktifkan.'
                 : 'Saklar dimatikan kembali.',
             });
           } else {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'TOGGLE_SWITCH',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'SUCCESS',
               message: 'Tidak ada saklar di ubin ini.',
             });
@@ -520,14 +736,12 @@ export function runSimulation(
           const vVal = typeof block.varValue === 'number' ? block.varValue : 5;
           variables[vName] = vVal;
 
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'SET_VAR',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: `Set variabel ${vName} = ${vVal}`,
           });
@@ -540,14 +754,12 @@ export function runSimulation(
           const delta = block.varDelta ?? -1;
           variables[vName] = (variables[vName] ?? 0) + delta;
 
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'CHANGE_VAR',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: `Ubah ${vName} menjadi ${variables[vName]}`,
           });
@@ -556,32 +768,29 @@ export function runSimulation(
 
         case 'REPEAT': {
           if (!block.children || block.children.length === 0) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'REPEAT',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Blok "Ulangi (Loop)" masih kosong! Masukkan perintah ke dalamnya terlebih dahulu.',
             });
             failed = true;
-            failureReason = 'Blok "Ulangi (Loop)" masih kosong! Klik kotak Ulangi lalu tekan balok Maju/Lompat/Ambil untuk mengisinya.';
+            failureReason =
+              'Blok "Ulangi (Loop)" masih kosong! Klik kotak Ulangi lalu tekan balok Maju/Lompat/Ambil untuk mengisinya.';
             return;
           }
           const count = block.repeatCount || 2;
           for (let i = 0; i < count; i++) {
             if (failed || executionCount >= MAX_STEPS) break;
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'REPEAT',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'SUCCESS',
               message: `Memproses perulangan Loop (${i + 1}/${count})...`,
             });
@@ -592,36 +801,33 @@ export function runSimulation(
 
         case 'WHILE_VAR': {
           if (!block.children || block.children.length === 0) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'WHILE_VAR',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Blok "Selama (While)" masih kosong! Masukkan perintah ke dalamnya terlebih dahulu.',
             });
             failed = true;
-            failureReason = 'Blok "Selama (While)" masih kosong! Masukkan perintah (misal Maju & Ambil Kristal) ke dalam kotak loop terlebih dahulu.';
+            failureReason =
+              'Blok "Selama (While)" masih kosong! Masukkan perintah (misal Maju & Ambil Kristal) ke dalam kotak loop terlebih dahulu.';
             return;
           }
           const vName = block.varName || 'baterai';
           const op = block.varOperator || '>';
           const targetVal = typeof block.varValue === 'number' ? block.varValue : 0;
 
-          let loopLimit = 60; // safety ceiling
+          let loopLimit = 60;
           while (checkVarCondition(vName, op, targetVal) && loopLimit > 0) {
             if (failed || executionCount >= MAX_STEPS) break;
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'WHILE_VAR',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'SUCCESS',
               message: `Memeriksa syarat Selama (${vName} ${op} ${targetVal}) = Benar`,
             });
@@ -629,14 +835,12 @@ export function runSimulation(
             loopLimit--;
           }
           if (!failed && loopLimit === 0 && checkVarCondition(vName, op, targetVal)) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'WHILE_VAR',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: `Perulangan "Selama (${vName} ${op} ${targetVal})" tidak berhenti!`,
             });
@@ -651,21 +855,25 @@ export function runSimulation(
           const vName = block.varName || 'baterai';
           const op = block.varOperator || '>';
           const targetVal = typeof block.varValue === 'number' ? block.varValue : 0;
-          const matched = checkVarCondition(vName, op, targetVal);
+          const rawMatch = checkVarCondition(vName, op, targetVal);
+          const primaryMatch = block.negateCondition ? !rawMatch : rawMatch;
+          const { matched, fullLabel } = combineWithLogic(
+            primaryMatch,
+            `${block.negateCondition ? 'NOT ' : ''}${vName} ${op} ${targetVal}`,
+            block
+          );
           const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
 
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'IF_VAR',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
             message: matched
-              ? `Cek (${vName} ${op} ${targetVal}): BENAR → Jalankan JIKA`
-              : `Cek (${vName} ${op} ${targetVal}): SALAH → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
+              ? `Cek (${fullLabel}): BENAR → Jalankan JIKA`
+              : `Cek (${fullLabel}): SALAH → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
           });
 
           if (matched) {
@@ -713,26 +921,25 @@ export function runSimulation(
           const rawMatch =
             (targetColor === 'BLUE' && tile?.type === 'COLOR_BLUE') ||
             (targetColor === 'YELLOW' && tile?.type === 'COLOR_YELLOW');
-          const match = block.negateCondition ? !rawMatch : rawMatch;
-          const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
+          const primaryMatch = block.negateCondition ? !rawMatch : rawMatch;
           const colorLabel = targetColor === 'BLUE' ? 'Biru' : 'Kuning';
           const prefixLabel = block.negateCondition ? `Bukan ${colorLabel}` : colorLabel;
+          const { matched, fullLabel } = combineWithLogic(primaryMatch, prefixLabel, block);
+          const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
 
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'IF_COLOR',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
-            message: match
-              ? `Sensor Warna (${prefixLabel}): COCOK → Jalankan JIKA`
-              : `Sensor Warna (${prefixLabel}): TIDAK → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
+            message: matched
+              ? `Sensor (${fullLabel}): BENAR → Jalankan JIKA`
+              : `Sensor (${fullLabel}): SALAH → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
           });
 
-          if (match) {
+          if (matched) {
             if (block.children) {
               executeBlockList(block.children, scope, depth + 1);
             }
@@ -744,25 +951,21 @@ export function runSimulation(
 
         case 'IF_OBSTACLE': {
           const rawObstacle = isObstacleAhead();
-          const matched = block.negateCondition ? !rawObstacle : rawObstacle;
+          const primaryMatch = block.negateCondition ? !rawObstacle : rawObstacle;
+          const baseLabel = block.negateCondition ? 'TIDAK Terhalang' : 'Ada Halangan';
+          const { matched, fullLabel } = combineWithLogic(primaryMatch, baseLabel, block);
           const hasElse = Boolean(block.elseChildren && block.elseChildren.length > 0);
 
-          steps.push({
+          pushStep({
             blockId: block.id,
             scope,
             action: 'IF_OBSTACLE',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             crystalsCollected,
-            variablesSnapshot: { ...variables },
-            listsSnapshot: { ...lists },
             status: 'SUCCESS',
-            message: block.negateCondition
-              ? matched
-                ? 'Radar (TIDAK Terhalang): AMAN → Jalankan JIKA'
-                : `Radar (TIDAK Terhalang): TERHALANG → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`
-              : matched
-              ? 'Radar Halangan: TERDETEKSI → Jalankan JIKA'
-              : `Radar Halangan: AMAN → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
+            message: matched
+              ? `Radar (${fullLabel}): BENAR → Jalankan JIKA`
+              : `Radar (${fullLabel}): SALAH → ${hasElse ? 'Jalankan ELSE' : 'Lewati'}`,
           });
 
           if (matched) {
@@ -777,19 +980,18 @@ export function runSimulation(
 
         case 'CALL_F1': {
           if (f1Blocks.length === 0) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'CALL_F1',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Fungsi F1() masih kosong! Buka tab F1 lalu masukkan perintahnya.',
             });
             failed = true;
-            failureReason = 'Fungsi F1() masih kosong! Klik tab F1 di sebelah Program Utama lalu isi perintahnya.';
+            failureReason =
+              'Fungsi F1() masih kosong! Klik tab F1 di sebelah Program Utama lalu isi perintahnya.';
             return;
           }
           executeBlockList(f1Blocks, 'F1', depth + 1);
@@ -798,19 +1000,18 @@ export function runSimulation(
 
         case 'CALL_F2': {
           if (f2Blocks.length === 0) {
-            steps.push({
+            pushStep({
               blockId: block.id,
               scope,
               action: 'CALL_F2',
               robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
               crystalsCollected,
-              variablesSnapshot: { ...variables },
-              listsSnapshot: { ...lists },
               status: 'BLOCKED',
               message: 'Fungsi F2() masih kosong! Buka tab F2 lalu masukkan perintahnya.',
             });
             failed = true;
-            failureReason = 'Fungsi F2() masih kosong! Klik tab F2 di sebelah Program Utama lalu isi perintahnya.';
+            failureReason =
+              'Fungsi F2() masih kosong! Klik tab F2 di sebelah Program Utama lalu isi perintahnya.';
             return;
           }
           executeBlockList(f2Blocks, 'F2', depth + 1);
@@ -825,7 +1026,8 @@ export function runSimulation(
 
   if (executionCount >= MAX_STEPS) {
     failed = true;
-    failureReason = 'Batas langkah maksimum tercapai! Kemungkinan terdapat perulangan tanpa henti (infinite loop).';
+    failureReason =
+      'Batas langkah maksimum tercapai! Kemungkinan terdapat perulangan tanpa henti (infinite loop).';
   }
 
   const finalTile = tiles[currentPos.y]?.[currentPos.x];

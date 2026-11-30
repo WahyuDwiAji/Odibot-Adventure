@@ -1,4 +1,21 @@
-import { BlockCommand, LevelDefinition } from '../types/game';
+import { BlockCommand, CompoundCondition, LevelDefinition } from '../types/game';
+
+function serializeSecondCondition(cond: CompoundCondition): string {
+  let inner = '';
+  if (cond.kind === 'IS_BLUE') {
+    inner = 'robot.sensor_ubin() == "BIRU"';
+  } else if (cond.kind === 'IS_YELLOW') {
+    inner = 'robot.sensor_ubin() == "KUNING"';
+  } else if (cond.kind === 'IS_OBSTACLE_AHEAD') {
+    inner = 'robot.sensor_depan_terhalang()';
+  } else {
+    const vn = cond.varName || 'baterai';
+    const op = cond.varOperator || '>';
+    const vv = cond.varValue ?? 0;
+    inner = `${vn} ${op} ${vv}`;
+  }
+  return cond.negate ? `not (${inner})` : inner;
+}
 
 /**
  * Converts visual block structures to formatted Python code for learning Coding & AI fundamentals
@@ -35,6 +52,14 @@ export function blocksToPython(
 
   function indent(level: number): string {
     return '    '.repeat(level);
+  }
+
+  function appendCompound(primaryExpr: string, block: BlockCommand): string {
+    if (!block.logicOperator || !block.secondCondition) {
+      return primaryExpr;
+    }
+    const opWord = block.logicOperator === 'OR' ? 'or' : 'and';
+    return `${primaryExpr} ${opWord} ${serializeSecondCondition(block.secondCondition)}`;
   }
 
   function serializeBlock(block: BlockCommand, depth: number): string[] {
@@ -100,7 +125,8 @@ export function blocksToPython(
         const vName = block.varName || 'baterai';
         const op = block.varOperator || '>';
         const vVal = block.varValue ?? 0;
-        res.push(`${ind}if ${vName} ${op} ${vVal}:`);
+        const primary = block.negateCondition ? `not (${vName} ${op} ${vVal})` : `${vName} ${op} ${vVal}`;
+        res.push(`${ind}if ${appendCompound(primary, block)}:`);
         if (block.children && block.children.length > 0) {
           block.children.forEach((child) => {
             res.push(...serializeBlock(child, depth + 1));
@@ -138,7 +164,8 @@ export function blocksToPython(
         const color = block.conditionColor || 'BLUE';
         const colorName = color === 'BLUE' ? '"BIRU"' : '"KUNING"';
         const op = block.negateCondition ? '!=' : '==';
-        res.push(`${ind}if robot.sensor_ubin() ${op} ${colorName}:`);
+        const primary = `robot.sensor_ubin() ${op} ${colorName}`;
+        res.push(`${ind}if ${appendCompound(primary, block)}:`);
         if (block.children && block.children.length > 0) {
           block.children.forEach((child) => {
             res.push(...serializeBlock(child, depth + 1));
@@ -158,7 +185,7 @@ export function blocksToPython(
         const condExpr = block.negateCondition
           ? 'not robot.sensor_depan_terhalang()'
           : 'robot.sensor_depan_terhalang()';
-        res.push(`${ind}if ${condExpr}:`);
+        res.push(`${ind}if ${appendCompound(condExpr, block)}:`);
         if (block.children && block.children.length > 0) {
           block.children.forEach((child) => {
             res.push(...serializeBlock(child, depth + 1));

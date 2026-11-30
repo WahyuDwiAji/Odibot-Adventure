@@ -19,6 +19,7 @@ import { getBadgeStatuses, syncUnlockedBadges } from '../data/badges';
 import {
   LeaderboardEntry,
   LeaderboardSortMode,
+  QuizScoreRecord,
   RobotSkinId,
   UserProgress,
 } from '../types/game';
@@ -54,7 +55,7 @@ export function getLeaderboardMetrics(progress: UserProgress) {
   const completedMissions = clampInt(
     Object.keys(progress.completedLevels || {}).length,
     0,
-    64
+    80
   );
   const totalStars = clampInt(
     Object.values(progress.completedLevels || {}).reduce(
@@ -62,7 +63,7 @@ export function getLeaderboardMetrics(progress: UserProgress) {
       0
     ),
     0,
-    192
+    240
   );
   const rawFastest = progress.stats?.fastestMissionMs;
   const fastestMissionMs =
@@ -105,9 +106,10 @@ export function buildUserProfilePayload(
   displayName: string,
   progress: UserProgress
 ) {
-  const unlockedZones = Array.isArray(progress.unlockedZones) && progress.unlockedZones.length > 0
-    ? progress.unlockedZones.slice(0, 10).map((z) => String(z).slice(0, 32))
-    : ['zone-1'];
+  const unlockedZones =
+    Array.isArray(progress.unlockedZones) && progress.unlockedZones.length > 0
+      ? progress.unlockedZones.slice(0, 10).map((z) => String(z).slice(0, 32))
+      : ['zone-1'];
 
   const safeCompletedLevels: Record<string, { stars: number; bestBlockCount: number }> = {};
   Object.entries(progress.completedLevels || {})
@@ -127,6 +129,20 @@ export function buildUserProfilePayload(
     .forEach(([badgeId, ts]) => {
       if (typeof ts === 'string') {
         safeUnlockedBadges[badgeId.slice(0, 40)] = ts.slice(0, 40);
+      }
+    });
+
+  const safeQuizScores: Record<string, QuizScoreRecord> = {};
+  Object.entries(progress.quizScores || {})
+    .slice(0, 20)
+    .forEach(([quizId, rec]) => {
+      if (rec && typeof rec === 'object') {
+        safeQuizScores[quizId.slice(0, 32)] = {
+          score: clampInt(rec.score, 0, 50),
+          total: clampInt(rec.total, 1, 50),
+          bestPercent: clampInt(rec.bestPercent, 0, 100),
+          completedAt: String(rec.completedAt || '').slice(0, 40),
+        };
       }
     });
 
@@ -156,6 +172,8 @@ export function buildUserProfilePayload(
     unlockedZones,
     completedLevels: safeCompletedLevels,
     unlockedBadges: safeUnlockedBadges,
+    quizScores: safeQuizScores,
+    joinedRoomCode: (progress.joinedRoomCode || '').trim().toUpperCase().slice(0, 16),
     stats: safeStats,
     updatedAt: serverTimestamp(),
   };
@@ -196,16 +214,19 @@ export async function fetchUserCloudProgress(uid: string): Promise<Partial<UserP
           : {},
       currentLevelId:
         typeof data.currentLevelId === 'string' ? data.currentLevelId : 'lvl-1-1',
-      unlockedZones: Array.isArray(data.unlockedZones)
-        ? data.unlockedZones
-        : ['zone-1'],
+      unlockedZones: Array.isArray(data.unlockedZones) ? data.unlockedZones : ['zone-1'],
       customSkin: normalizeSkin(data.customSkin),
       unlockedBadges:
         data.unlockedBadges && typeof data.unlockedBadges === 'object'
           ? data.unlockedBadges
           : {},
-      stats:
-        data.stats && typeof data.stats === 'object' ? data.stats : undefined,
+      quizScores:
+        data.quizScores && typeof data.quizScores === 'object' ? data.quizScores : {},
+      joinedRoomCode:
+        typeof data.joinedRoomCode === 'string' && data.joinedRoomCode
+          ? data.joinedRoomCode
+          : undefined,
+      stats: data.stats && typeof data.stats === 'object' ? data.stats : undefined,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -246,6 +267,16 @@ export function mergeUserProgress(
     ...(local.unlockedBadges || {}),
   };
 
+  const mergedQuizzes: Record<string, QuizScoreRecord> = {
+    ...(cloud.quizScores || {}),
+  };
+  Object.entries(local.quizScores || {}).forEach(([qId, qRec]) => {
+    const existing = mergedQuizzes[qId];
+    if (!existing || qRec.bestPercent >= existing.bestPercent) {
+      mergedQuizzes[qId] = qRec;
+    }
+  });
+
   const localFast = local.stats?.fastestMissionMs;
   const cloudFast = cloud.stats?.fastestMissionMs;
   let fastestMissionMs: number | undefined;
@@ -273,6 +304,8 @@ export function mergeUserProgress(
     unlockedZones: mergedZones,
     customSkin: local.customSkin || cloud.customSkin || 'CYAN',
     unlockedBadges: mergedBadges,
+    quizScores: mergedQuizzes,
+    joinedRoomCode: local.joinedRoomCode || cloud.joinedRoomCode,
     stats: {
       fastDebugSolves: Math.max(
         local.stats?.fastDebugSolves || 0,
@@ -348,8 +381,8 @@ function mapDocToLeaderboardEntry(data: Record<string, unknown>): LeaderboardEnt
     badgeCount: clampInt(data.badgeCount, 0, 10),
     fastestMissionMs: clampInt(data.fastestMissionMs, 0, 3600000),
     fastestLevelTitle: String(data.fastestLevelTitle || ''),
-    completedMissions: clampInt(data.completedMissions, 0, 64),
-    totalStars: clampInt(data.totalStars, 0, 192),
+    completedMissions: clampInt(data.completedMissions, 0, 80),
+    totalStars: clampInt(data.totalStars, 0, 240),
     updatedAt,
   };
 }

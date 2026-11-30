@@ -13,6 +13,7 @@ export interface CpAtpItem {
   recommendedSectorId: string;
   mappedLevelIds: string[];
   konsepKunci: string[];
+  quizId?: string;
 }
 
 export const CURRICULUM_FASE_META: Record<
@@ -43,7 +44,7 @@ export const CURRICULUM_FASE_META: Record<
     jenjang: 'SMA / SMK / MA Kelas 10',
     fokus: 'Algoritma Lanjutan, Transisi Pemrograman Teks Python, & Sistem KA',
     cpUmum:
-      'Peserta didik mampu merancang dan menganalisis strategi algoritmik yang efisien dalam bahasa pemrograman prosedural/teks (Python), mengintegrasikan struktur kontrol majemuk (AND/OR/NOT), serta memahami representasi keputusan pada sistem Kecerdasan Artifisial berbasis sensor dan aturan.',
+      'Peserta didik mampu merancang dan menganalisis strategi algoritmik yang efisien dalam bahasa pemrograman prosedural/teks (Python), mengintegrasikan struktur kontrol majemuk (AND/OR/NOT), serta memahami representasi keputusan dan pencarian jalur pada sistem Kecerdasan Artifisial.',
   },
 };
 
@@ -64,6 +65,7 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     recommendedSectorId: 'zone-1',
     mappedLevelIds: ['lvl-1-1', 'lvl-1-2', 'lvl-1-3', 'lvl-1-4', 'lvl-1-5'],
     konsepKunci: ['Runtunan (Sequence)', 'Variabel RAM', 'State Mutation'],
+    quizId: 'quiz-zone-1',
   },
   {
     code: 'ATP-C.2',
@@ -81,6 +83,7 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     recommendedSectorId: 'zone-2',
     mappedLevelIds: ['lvl-2-1', 'lvl-2-2', 'lvl-2-3', 'lvl-2-4', 'lvl-2-5'],
     konsepKunci: ['Pengenalan Pola', 'For Loop', 'Efisiensi Blok'],
+    quizId: 'quiz-zone-2',
   },
   {
     code: 'ATP-C.3',
@@ -90,14 +93,15 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     cpSummary:
       'Mengenal cara kerja agen cerdas membaca sinyal warna/rintangan lingkungan untuk mengambil keputusan.',
     tujuanPembelajaran:
-      'Peserta didik mampu menyimulasikan respon agen otonom (Odibot) berdasarkan masukan sensor warna ubin.',
+      'Peserta didik mampu menyimulasikan respon agen otonom (Odibot) berdasarkan masukan sensor warna ubin serta mekanika objek peti.',
     indikatorKetercapaian: [
       'Membedakan input sensor lingkungan (ubin biru/kuning) dan aksi output.',
-      'Menerapkan aturan Jika–Maka (If-Else) secara tepat.',
+      'Menerapkan aturan Jika–Maka (If-Else) dan interaksi peti logistik.',
     ],
-    recommendedSectorId: 'zone-5',
-    mappedLevelIds: ['lvl-5-1', 'lvl-5-2', 'lvl-5-3'],
-    konsepKunci: ['Sensor Agen Cerdas', 'Aturan Jika-Maka', 'Input-Proses-Output'],
+    recommendedSectorId: 'zone-ai',
+    mappedLevelIds: ['lvl-5-1', 'lvl-5-2', 'lvl-7-1', 'lvl-7-2'],
+    konsepKunci: ['Sensor Agen Cerdas', 'Aturan Jika-Maka', 'Interaksi Objek'],
+    quizId: 'quiz-zone-5',
   },
   {
     code: 'ATP-D.1',
@@ -123,6 +127,7 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
       'lvl-3-5',
     ],
     konsepKunci: ['List / Array', 'Zero-Based Indexing', 'While Loop'],
+    quizId: 'quiz-zone-3',
   },
   {
     code: 'ATP-D.2',
@@ -140,6 +145,7 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     recommendedSectorId: 'zone-4',
     mappedLevelIds: ['lvl-4-1', 'lvl-4-2', 'lvl-4-3', 'lvl-4-4', 'lvl-4-5', 'lvl-4-6'],
     konsepKunci: ['Dekomposisi', 'Abstraksi Prosedur', 'Fungsi Modular F1/F2'],
+    quizId: 'quiz-zone-4',
   },
   {
     code: 'ATP-D.3',
@@ -147,16 +153,17 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     jenjang: 'Kelas 7–9 SMP',
     elemen: 'Pengujian & Debugging Kode',
     cpSummary:
-      'Menelusuri alur eksekusi program (trace table) serta menemukan dan memperbaiki bug logika.',
+      'Menelusuri alur eksekusi program (trace table), memasang breakpoint, serta menemukan dan memperbaiki bug logika.',
     tujuanPembelajaran:
-      'Peserta didik mampu membaca log inspektor memori RAM dan memperbaiki kesalahan Off-by-One atau salah arah belok.',
+      'Peserta didik mampu membaca log inspektor memori RAM, memasang breakpoint debugger, dan memperbaiki kesalahan Off-by-One atau salah arah belok.',
     indikatorKetercapaian: [
-      'Menggunakan mode Langkah demi Langkah (Step) untuk menemukan baris error.',
+      'Menggunakan mode Langkah demi Langkah (Step / Step Back) & Breakpoint untuk melacak baris error.',
       'Memperbaiki minimal 5 kasus debugging pada Sektor Forensik.',
     ],
     recommendedSectorId: 'zone-debug',
     mappedLevelIds: ['dbg-1', 'dbg-2', 'dbg-3', 'dbg-4', 'dbg-5'],
-    konsepKunci: ['Trace Table', 'Debugging', 'Off-by-One Error'],
+    konsepKunci: ['Trace Table', 'Breakpoint Debugger', 'Off-by-One Error'],
+    quizId: 'quiz-zone-6',
   },
   {
     code: 'ATP-E.1',
@@ -166,38 +173,40 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     cpSummary:
       'Menerjemahkan rancangan algoritma visual menjadi sintaks bahasa pemrograman teks (Python 3) yang valid.',
     tujuanPembelajaran:
-      'Peserta didik mampu menulis, menyunting, dan mengeksekusi kode Python 3 (def, for, while, if/else) pada arena simulasi.',
+      'Peserta didik mampu menulis, menyunting, dan mengeksekusi kode Python 3 (def, for, while, if/else, and/or) pada arena simulasi.',
     indikatorKetercapaian: [
       'Menggunakan indentasi blok Python 3 dengan benar tanpa galat sintaks.',
-      'Menyelesaikan misi kompleks langsung melalui Mode Editor Python.',
+      'Menyelesaikan misi kompleks termasuk manajemen charger dan portal koordinat.',
     ],
     recommendedSectorId: 'zone-4',
-    mappedLevelIds: ['lvl-4-7', 'lvl-4-8', 'lvl-4-9', 'lvl-4-10', 'lvl-3-9', 'lvl-3-10'],
-    konsepKunci: ['Sintaks Python 3', 'Modular Function', 'Optimasi Kompleksitas'],
+    mappedLevelIds: ['lvl-4-7', 'lvl-4-8', 'lvl-4-9', 'lvl-4-10', 'lvl-7-3', 'lvl-7-4'],
+    konsepKunci: ['Sintaks Python 3', 'Modular Function', 'Resource Budget'],
+    quizId: 'quiz-zone-4',
   },
   {
     code: 'ATP-E.2',
     fase: 'FASE_E',
     jenjang: 'Kelas 10 SMA/SMK',
-    elemen: 'Logika Boolean & Pohon Keputusan KA',
+    elemen: 'Logika Boolean, Pencarian Jalur, & Pohon Keputusan KA',
     cpSummary:
-      'Membangun pohon keputusan cerdas menggunakan operator logika (If-Else bersarang & negasi NOT) berbasis multi-sensor.',
+      'Membangun pohon keputusan cerdas menggunakan operator logika majemuk (AND/OR/NOT) dan memahami heuristik pencarian jalur KA (BFS vs A*).',
     tujuanPembelajaran:
-      'Peserta didik mampu merancang logika navigasi otonom dengan evaluasi rintangan, warna, saklar laser, dan negasi kondisi.',
+      'Peserta didik mampu merancang logika navigasi otonom dengan gerbang logika AND/OR, serta bereksperimen dengan pencarian jalur A* dan klasifikasi berbasis aturan di Lab KA.',
     indikatorKetercapaian: [
-      'Menerapkan gerbang logika negasi (NOT) dan percabangan bersarang (Nested If-Else).',
-      'Menyelesaikan tantangan Sektor Logika & Forensik tingkat lanjut.',
+      'Menerapkan gerbang logika AND, OR, dan negasi (NOT) pada sensor multi-kondisi.',
+      'Menyelesaikan tantangan Sektor 7 (Otonom) & Sektor Logika tingkat lanjut.',
     ],
-    recommendedSectorId: 'zone-5',
+    recommendedSectorId: 'zone-ai',
     mappedLevelIds: [
-      'lvl-5-8',
       'lvl-5-10',
-      'lvl-5-12',
       'lvl-5-14',
+      'lvl-7-5',
+      'lvl-7-6',
       'dbg-8',
       'dbg-10',
     ],
-    konsepKunci: ['Boolean Logic (NOT)', 'Decision Tree KA', 'Forensik Lanjut'],
+    konsepKunci: ['Boolean AND/OR/NOT', 'Pathfinding A* & BFS', 'Decision Tree KA'],
+    quizId: 'quiz-zone-5',
   },
 ];
 

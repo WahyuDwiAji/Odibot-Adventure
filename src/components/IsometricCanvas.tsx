@@ -97,6 +97,7 @@ interface IsometricCanvasProps {
   autoRunCountdown?: number | null;
   autoRunEnabled?: boolean;
   isPaused?: boolean;
+  colorblindMode?: boolean;
 }
 
 const DIR_ANGLES: Record<Direction, number> = {
@@ -153,6 +154,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
   autoRunCountdown = null,
   autoRunEnabled = false,
   isPaused = false,
+  colorblindMode = false,
 }) => {
   const victoryActive = Boolean(isVictory || celebratingVictory);
   const isThinking = Boolean(
@@ -465,6 +467,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     rotationAngle,
     perspectiveMode,
     activeSkin,
+    colorblindMode,
   });
   renderStateRef.current = {
     level,
@@ -477,6 +480,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     rotationAngle,
     perspectiveMode,
     activeSkin,
+    colorblindMode,
   };
 
   // Measure canvas container ONLY on actual resize (zero layout thrashing inside rAF!)
@@ -567,6 +571,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         rotationAngle: curRotAngle,
         perspectiveMode: curPerspective,
         activeSkin: curSkin,
+        colorblindMode: curColorblind,
       } = renderStateRef.current;
       const curPan = panRef.current;
 
@@ -643,7 +648,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
 
       // 2. Collect render items for depth sorting
       interface RenderItem {
-        type: 'tile' | 'crystal' | 'robot';
+        type: 'tile' | 'crate' | 'crystal' | 'robot';
         gx: number;
         gy: number;
         gh: number;
@@ -667,6 +672,17 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             depth: screen.depth,
             data: t,
           });
+
+          // Add pushable crate
+          if (t.hasCrate) {
+            items.push({
+              type: 'crate',
+              gx: x,
+              gy: y,
+              gh: t.height,
+              depth: screen.depth + 0.04,
+            });
+          }
 
           // Add crystal
           if (t.hasCrystal) {
@@ -915,6 +931,13 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = 'rgba(224, 242, 254, 0.7)';
             ctx.lineWidth = 1.5;
             ctx.stroke();
+            if (curColorblind) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = 'bold 10px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('B', screenX, screenY);
+            }
           } else if (tile.type === 'COLOR_YELLOW') {
             ctx.fillStyle = '#CA8A04';
             ctx.fill();
@@ -926,6 +949,42 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = 'rgba(254, 249, 195, 0.75)';
             ctx.lineWidth = 1.5;
             ctx.stroke();
+            if (curColorblind) {
+              ctx.fillStyle = '#0F172A';
+              ctx.font = 'bold 10px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('K', screenX, screenY);
+            }
+          } else if (tile.type === 'PORTAL') {
+            const pulse = (Math.sin(animTimeRef.current * 4.5) + 1) * 0.5;
+            ctx.fillStyle = '#5B21B6';
+            ctx.fill();
+            ctx.strokeStyle = '#C4B5FD';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, 10 + pulse * 2.5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#22D3EE';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#E0E7FF';
+            ctx.font = 'bold 10px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('◎', screenX, screenY);
+          } else if (tile.type === 'CHARGER') {
+            const used = Boolean(tile.isChargerUsed);
+            ctx.fillStyle = used ? '#334155' : '#065F46';
+            ctx.fill();
+            ctx.strokeStyle = used ? '#64748B' : '#34D399';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = used ? '#94A3B8' : '#A7F3D0';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚡', screenX, screenY);
           } else {
             // Standard PATH
             ctx.fillStyle = h > 0 ? '#1E293B' : '#0F172A';
@@ -933,6 +992,14 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = h > 0 ? '#475569' : '#1E293B';
             ctx.lineWidth = 1.5;
             ctx.stroke();
+          }
+
+          if (curColorblind && tile.type === 'SWITCH') {
+            ctx.fillStyle = '#0F172A';
+            ctx.font = 'bold 9px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('S', screenX, screenY);
           }
 
           // Elevation badge if elevated
@@ -1028,6 +1095,13 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = '#FFFFFF';
             ctx.lineWidth = 1.5;
             ctx.stroke();
+            if (curColorblind) {
+              ctx.fillStyle = '#0F172A';
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(tile.isSwitchActive ? 'ON' : 'SW', screenX, screenY);
+            }
             break;
           }
           case 'HAZARD': {
@@ -1065,6 +1139,14 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = 'rgba(224, 242, 254, 0.7)';
             ctx.lineWidth = 1.2;
             ctx.stroke();
+
+            if (curColorblind) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('B', screenX, screenY);
+            }
             break;
           }
           case 'COLOR_YELLOW': {
@@ -1083,6 +1165,62 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.strokeStyle = 'rgba(254, 249, 195, 0.8)';
             ctx.lineWidth = 1.2;
             ctx.stroke();
+
+            if (curColorblind) {
+              ctx.fillStyle = '#0F172A';
+              ctx.font = 'bold 9px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('K', screenX, screenY);
+            }
+            break;
+          }
+          case 'PORTAL': {
+            const pulse = (Math.sin(animTimeRef.current * 4.5) + 1) * 0.5;
+            ctx.fillStyle = '#5B21B6';
+            ctx.fill();
+            ctx.strokeStyle = '#C4B5FD';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(screenX, screenY, w2 * (0.48 + pulse * 0.08), h2 * (0.48 + pulse * 0.08), 0, 0, Math.PI * 2);
+            ctx.strokeStyle = '#22D3EE';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(screenX, screenY, w2 * 0.24, h2 * 0.24, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#A78BFA';
+            ctx.fill();
+
+            if (curColorblind) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = 'bold 8px monospace';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('P', screenX, screenY);
+            }
+            break;
+          }
+          case 'CHARGER': {
+            const used = Boolean(tile.isChargerUsed);
+            ctx.fillStyle = used ? '#334155' : '#065F46';
+            ctx.fill();
+            ctx.strokeStyle = used ? '#64748B' : '#34D399';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(screenX, screenY, w2 * 0.44, h2 * 0.44, 0, 0, Math.PI * 2);
+            ctx.fillStyle = used ? 'rgba(100,116,139,0.25)' : 'rgba(52,211,153,0.25)';
+            ctx.fill();
+
+            ctx.fillStyle = used ? '#94A3B8' : '#FDE047';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('⚡', screenX, screenY);
             break;
           }
           default: {
@@ -1093,6 +1231,96 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.stroke();
           }
         }
+      };
+
+      // Helper to draw pushable Crate
+      const drawCrate = (screenX: number, screenY: number) => {
+        if (curPerspective === 'TOP_DOWN') {
+          const s = 30;
+          ctx.save();
+          ctx.beginPath();
+          drawRoundRect(ctx, screenX - s / 2, screenY - s / 2, s, s, 4);
+          ctx.fillStyle = '#B45309';
+          ctx.fill();
+          ctx.strokeStyle = '#FCD34D';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(screenX - s / 2 + 4, screenY - s / 2 + 4);
+          ctx.lineTo(screenX + s / 2 - 4, screenY + s / 2 - 4);
+          ctx.moveTo(screenX + s / 2 - 4, screenY - s / 2 + 4);
+          ctx.lineTo(screenX - s / 2 + 4, screenY + s / 2 - 4);
+          ctx.strokeStyle = '#FDE68A';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // 3D Isometric Cube Crate
+        const cw = 15;
+        const ch = 7.5;
+        const boxH = 14;
+        const topY = screenY - boxH - 2;
+
+        ctx.save();
+        // Top diamond
+        ctx.beginPath();
+        ctx.moveTo(screenX, topY - ch);
+        ctx.lineTo(screenX + cw, topY);
+        ctx.lineTo(screenX, topY + ch);
+        ctx.lineTo(screenX - cw, topY);
+        ctx.closePath();
+        ctx.fillStyle = '#D97706';
+        ctx.fill();
+        ctx.strokeStyle = '#FDE68A';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Left wall
+        ctx.beginPath();
+        ctx.moveTo(screenX - cw, topY);
+        ctx.lineTo(screenX, topY + ch);
+        ctx.lineTo(screenX, topY + ch + boxH);
+        ctx.lineTo(screenX - cw, topY + boxH);
+        ctx.closePath();
+        ctx.fillStyle = '#92400E';
+        ctx.fill();
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Right wall
+        ctx.beginPath();
+        ctx.moveTo(screenX, topY + ch);
+        ctx.lineTo(screenX + cw, topY);
+        ctx.lineTo(screenX + cw, topY + boxH);
+        ctx.lineTo(screenX, topY + ch + boxH);
+        ctx.closePath();
+        ctx.fillStyle = '#B45309';
+        ctx.fill();
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Cross brace on right face
+        ctx.beginPath();
+        ctx.moveTo(screenX + 2, topY + ch + 2);
+        ctx.lineTo(screenX + cw - 2, topY + boxH - 2);
+        ctx.moveTo(screenX + cw - 2, topY + 2);
+        ctx.lineTo(screenX + 2, topY + ch + boxH - 2);
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.7)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+
+        if (curColorblind) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 8px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('PETI', screenX, topY);
+        }
+        ctx.restore();
       };
 
       // Helper to draw sparkling crystal (zero gradient allocation per frame)
@@ -2089,6 +2317,8 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         const screen = toScreen(item.gx, item.gy, item.gh);
         if (item.type === 'tile' && item.data) {
           drawTile(screen.x, screen.y, item.gh, item.data, item.gx, item.gy);
+        } else if (item.type === 'crate') {
+          drawCrate(screen.x, screen.y);
         } else if (item.type === 'crystal') {
           drawCrystal(screen.x, screen.y);
         } else if (item.type === 'robot') {

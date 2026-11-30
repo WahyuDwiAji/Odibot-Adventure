@@ -8,14 +8,20 @@ export type TileType =
   | 'SWITCH' 
   | 'HAZARD' 
   | 'COLOR_BLUE' 
-  | 'COLOR_YELLOW';
+  | 'COLOR_YELLOW'
+  | 'PORTAL'
+  | 'CHARGER';
 
 export interface TileData {
   type: TileType;
   height: number; // 0 = base, 1 = elevated, 2 = high
   hasCrystal?: boolean;
+  hasCrate?: boolean; // Pushable crate on top of tile; can fill EMPTY gap or press SWITCH
   isSwitchActive?: boolean;
   isHazardActive?: boolean;
+  isChargerUsed?: boolean;
+  portalPairId?: number; // 1 or 2 for portal pairs
+  portalTarget?: { x: number; y: number }; // Target portal coordinates
   switchTargetCoords?: { x: number; y: number }[]; // Coordinates affected by this switch
 }
 
@@ -37,6 +43,14 @@ export type CommandType =
   | 'CALL_F1'
   | 'CALL_F2';
 
+export interface CompoundCondition {
+  kind: 'IS_BLUE' | 'IS_YELLOW' | 'IS_OBSTACLE_AHEAD' | 'VAR';
+  negate?: boolean;
+  varName?: string;
+  varOperator?: '>' | '<' | '==' | '>=';
+  varValue?: number;
+}
+
 export interface BlockCommand {
   id: string;
   type: CommandType;
@@ -49,6 +63,8 @@ export interface BlockCommand {
   varOperator?: '>' | '<' | '==' | '>='; // e.g. 'baterai > 0'
   listName?: string; // e.g. 'daftar_rute', 'kunci_pintu'
   negateCondition?: boolean; // Optional NOT gate on IF_COLOR / IF_OBSTACLE
+  logicOperator?: 'AND' | 'OR'; // Optional compound logic gate on IF_COLOR / IF_OBSTACLE / IF_VAR
+  secondCondition?: CompoundCondition; // Second condition evaluated with logicOperator
   children?: BlockCommand[]; // Nested inside repeat, while, if
   elseChildren?: BlockCommand[]; // Else branch inside if-else blocks
 }
@@ -73,6 +89,64 @@ export interface ClassAssignmentPackage {
   title: string;
   levelIds: string[];
   createdAt: string;
+}
+
+export interface LiveClassroomRoom {
+  roomCode: string;
+  teacherUid: string;
+  teacherName: string;
+  className: string;
+  schoolName: string;
+  title: string;
+  fase: 'FASE_C' | 'FASE_D' | 'FASE_E';
+  levelIds: string[];
+  status: 'ACTIVE' | 'CLOSED';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface LiveClassroomStudent {
+  studentUid: string;
+  roomCode: string;
+  teacherUid: string;
+  studentName: string;
+  completedCount: number;
+  totalAssigned: number;
+  totalStars: number;
+  quizScoreAvg: number;
+  currentLevelId: string;
+  completedLevelIds: string[];
+  updatedAt?: string;
+}
+
+export interface CommunityLevelFlatTile {
+  x: number;
+  y: number;
+  type: TileType;
+  height: number;
+  hasCrystal?: boolean;
+  hasCrate?: boolean;
+  portalPairId?: number;
+  portalTarget?: { x: number; y: number };
+  switchTargetCoords?: { x: number; y: number }[];
+}
+
+export interface CommunityLevelRecord {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  title: string;
+  difficulty: 'MUDAH' | 'SEDANG' | 'SULIT';
+  fase: 'FASE_C' | 'FASE_D' | 'FASE_E';
+  gridSize: number;
+  startPos: { x: number; y: number };
+  startDir: Direction;
+  maxBlocksFor3Stars: number;
+  tilesFlat: CommunityLevelFlatTile[];
+  likesCount: number;
+  playsCount: number;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type DifficultyLevel = 'MUDAH' | 'SEDANG' | 'SULIT' | 'MASTER';
@@ -139,16 +213,28 @@ export interface ExecutionStep {
   tileStateChanges?: {
     x: number;
     y: number;
+    type?: TileType;
+    height?: number;
     hasCrystal?: boolean;
+    hasCrate?: boolean;
     isSwitchActive?: boolean;
     isHazardActive?: boolean;
+    isChargerUsed?: boolean;
   }[];
+  tilesSnapshot?: TileData[][];
   crystalsCollected: number;
   variablesSnapshot?: Record<string, number>;
   listsSnapshot?: Record<string, string[]>;
   status: 'SUCCESS' | 'BLOCKED' | 'FALLEN' | 'ZAPPED' | 'NOTHING_TO_COLLECT' | 'OUT_OF_ENERGY';
   message?: string;
   traceLog?: string; // Terminal execution line
+}
+
+export interface QuizScoreRecord {
+  score: number;
+  total: number;
+  bestPercent: number;
+  completedAt: string;
 }
 
 export interface UserProgress {
@@ -164,6 +250,8 @@ export interface UserProgress {
   };
   customSkin?: RobotSkinId;
   unlockedBadges?: Record<string, string>; // badgeId -> ISO timestamp unlocked
+  quizScores?: Record<string, QuizScoreRecord>; // quizId -> best quiz result
+  joinedRoomCode?: string;
   stats?: {
     fastDebugSolves?: number;
     totalPerfectRuns?: number;

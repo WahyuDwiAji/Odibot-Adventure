@@ -2,10 +2,13 @@ import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react
 import { TOTAL_LEVELS_COUNT } from './data/constants';
 import { getBadgeStatuses, syncUnlockedBadges } from './data/badges';
 import { subscribeCloudAuthSync, syncProgressIfSignedIn } from './services/cloudSyncLoader';
-import { RobotSkinId, UserProgress } from './types/game';
+import { syncStudentProgressToRoom } from './services/classroomService';
+import { QuizScoreRecord, RobotSkinId, UserProgress } from './types/game';
 import { sounds } from './utils/audio';
 import {
+  loadAiLabModal,
   loadConceptModal,
+  loadConceptQuizModal,
   loadCurriculumModal,
   loadGameSession,
   loadGoogleCloudSyncModal,
@@ -36,6 +39,8 @@ const SkinSelectorModal = lazy(loadSkinSelectorModal);
 const GuideModal = lazy(loadGuideModal);
 const LeaderboardModal = lazy(loadLeaderboardModal);
 const SettingsModal = lazy(loadSettingsModal);
+const AiLabModal = lazy(loadAiLabModal);
+const ConceptQuizModal = lazy(loadConceptQuizModal);
 
 type GameScreen = 'TITLE' | 'PLAYING';
 
@@ -116,6 +121,9 @@ export default function App() {
   const [showSkinSelectorModal, setShowSkinSelectorModal] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [showAiLabModal, setShowAiLabModal] = useState(false);
+  const [showConceptQuizModal, setShowConceptQuizModal] = useState(false);
+  const [activeQuizId, setActiveQuizId] = useState<string | undefined>(undefined);
   const [activeConceptTopic, setActiveConceptTopic] = useState<string | undefined>(undefined);
   const [isMuted, setIsMuted] = useState(() => sounds.getMuted());
 
@@ -235,6 +243,50 @@ export default function App() {
     setShowSkinSelectorModal(true);
   }, []);
 
+  const handleOpenAiLab = useCallback(() => {
+    setShowAiLabModal(true);
+  }, []);
+
+  const handleOpenQuiz = useCallback((quizId?: string) => {
+    setActiveQuizId(quizId);
+    setShowConceptQuizModal(true);
+  }, []);
+
+  const handleUpdateProgress = useCallback((nextProgress: UserProgress) => {
+    setProgress(nextProgress);
+    try {
+      localStorage.setItem('kodibot_progress', JSON.stringify(nextProgress));
+    } catch {}
+    void syncProgressIfSignedIn(nextProgress);
+  }, []);
+
+  const handleSaveQuizScore = useCallback((quizId: string, record: QuizScoreRecord) => {
+    setProgress((prev) => {
+      const existing = prev.quizScores?.[quizId];
+      const bestRecord =
+        existing && existing.bestPercent > record.bestPercent ? existing : record;
+      const updated: UserProgress = {
+        ...prev,
+        quizScores: {
+          ...(prev.quizScores || {}),
+          [quizId]: bestRecord,
+        },
+      };
+      try {
+        localStorage.setItem('kodibot_progress', JSON.stringify(updated));
+      } catch {}
+      void syncProgressIfSignedIn(updated);
+      if (updated.joinedRoomCode) {
+        void syncStudentProgressToRoom(
+          updated.joinedRoomCode,
+          updated,
+          updated.userProfile?.displayName
+        );
+      }
+      return updated;
+    });
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     setIsMuted(sounds.toggleMute());
   }, []);
@@ -277,7 +329,9 @@ export default function App() {
     showGoogleSyncModal ||
     showSkinSelectorModal ||
     showGuideModal ||
-    showLeaderboardModal;
+    showLeaderboardModal ||
+    showAiLabModal ||
+    showConceptQuizModal;
 
   // Global delegated gentle hover & click audio for all TitleScreen & in-game menu buttons
   useEffect(() => {
@@ -340,7 +394,9 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.code === 'Escape') {
-        if (showSettingsModal) setShowSettingsModal(false);
+        if (showConceptQuizModal) setShowConceptQuizModal(false);
+        else if (showAiLabModal) setShowAiLabModal(false);
+        else if (showSettingsModal) setShowSettingsModal(false);
         else if (showCurriculumModal) setShowCurriculumModal(false);
         else if (showLeaderboardModal) setShowLeaderboardModal(false);
         else if (showGoogleSyncModal) setShowGoogleSyncModal(false);
@@ -363,6 +419,8 @@ export default function App() {
     screen,
     externalModalOpen,
     launchGame,
+    showConceptQuizModal,
+    showAiLabModal,
     showSettingsModal,
     showCurriculumModal,
     showLeaderboardModal,
@@ -384,6 +442,8 @@ export default function App() {
           onOpenCurriculum={handleOpenCurriculum}
           onOpenDailyChallenge={handleOpenDailyChallenge}
           onOpenSettings={handleOpenSettings}
+          onOpenAiLab={handleOpenAiLab}
+          onOpenQuiz={() => handleOpenQuiz()}
           onOpenGuide={handleOpenGuide}
           onOpenGoogleLogin={handleOpenGoogleLogin}
           onOpenLeaderboard={handleOpenLeaderboard}
@@ -412,6 +472,10 @@ export default function App() {
             onOpenConceptModal={handleOpenConceptGuide}
             onOpenCurriculum={handleOpenCurriculum}
             onOpenSettings={handleOpenSettings}
+            onOpenAiLab={handleOpenAiLab}
+            onOpenQuiz={handleOpenQuiz}
+            colorblindMode={appSettings.colorblindMode}
+            ttsEnabled={appSettings.ttsEnabled}
             onDailyChallengeCompleted={refreshDailyRecord}
             onOpenGuide={handleOpenGuide}
             onOpenGoogleSync={handleOpenGoogleLogin}
@@ -440,7 +504,27 @@ export default function App() {
           <CurriculumModal
             progress={progress}
             onStartLevelId={handleStartLevelById}
+            onUpdateProgress={handleUpdateProgress}
+            onOpenQuiz={handleOpenQuiz}
+            onOpenAiLab={handleOpenAiLab}
             onClose={() => setShowCurriculumModal(false)}
+          />
+        )}
+
+        {showAiLabModal && (
+          <AiLabModal
+            ttsEnabled={appSettings.ttsEnabled}
+            onClose={() => setShowAiLabModal(false)}
+          />
+        )}
+
+        {showConceptQuizModal && (
+          <ConceptQuizModal
+            initialQuizId={activeQuizId}
+            progress={progress}
+            ttsEnabled={appSettings.ttsEnabled}
+            onSaveQuizScore={handleSaveQuizScore}
+            onClose={() => setShowConceptQuizModal(false)}
           />
         )}
 

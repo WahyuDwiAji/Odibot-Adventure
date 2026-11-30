@@ -227,6 +227,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                <div>
+                  <div className="text-slate-200 font-medium">Mode Ramah Buta Warna (Dual-Coding)</div>
+                  <div className="text-slate-400">Menampilkan simbol &amp; pola geometris khusus di atas ubin warna</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    updateSettings({ colorblindMode: !settings.colorblindMode });
+                  }}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
+                    settings.colorblindMode
+                      ? 'bg-cyan-600 text-slate-950'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {settings.colorblindMode ? 'Aktif' : 'Mati'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+                <div>
+                  <div className="text-slate-200 font-medium">Pembaca Teks Suara (Text-to-Speech)</div>
+                  <div className="text-slate-400">Menampilkan tombol baca suara untuk misi, konsep, dan kuis</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    updateSettings({ ttsEnabled: !settings.ttsEnabled });
+                  }}
+                  className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
+                    settings.ttsEnabled
+                      ? 'bg-cyan-600 text-slate-950'
+                      : 'bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {settings.ttsEnabled ? 'Aktif' : 'Mati'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
                 <div className="flex items-center gap-2">
                   <Languages className="w-4 h-4 text-amber-400 shrink-0" />
                   <div>

@@ -60,6 +60,9 @@ interface BlockWorkspaceProps {
   onRedo?: () => void;
   onApplyPythonProgram?: (prog: { main: BlockCommand[]; f1: BlockCommand[]; f2: BlockCommand[] }) => void;
   onRunPythonProgram?: (prog: { main: BlockCommand[]; f1: BlockCommand[]; f2: BlockCommand[] }) => void;
+  breakpoints?: Set<string>;
+  onToggleBreakpoint?: (id: string) => void;
+  pausedBreakpointBlockId?: string | null;
 }
 
 type PaletteCategory = 'ALL' | 'MOTION' | 'VARIABLE' | 'LOOP' | 'LOGIC' | 'FUNCTION';
@@ -96,6 +99,9 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
   onRedo,
   onApplyPythonProgram,
   onRunPythonProgram,
+  breakpoints,
+  onToggleBreakpoint,
+  pausedBreakpointBlockId,
 }) => {
   const [activeTab, setActiveTab] = useState<'MAIN' | 'F1' | 'F2'>('MAIN');
   const [viewMode, setViewMode] = useState<'BLOCKS' | 'PYTHON'>('BLOCKS');
@@ -570,6 +576,82 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
         ...b,
         negateCondition: !b.negateCondition,
       }))
+    );
+  };
+
+  const handleCycleLogicGate = (id: string) => {
+    if (isSimulating) return;
+    sounds.playClick();
+    const defaultSecondKind = level.allowedCommands.includes('IF_OBSTACLE')
+      ? 'IS_OBSTACLE_AHEAD'
+      : 'IS_BLUE';
+    setCurrentList((prev) =>
+      mapBlocksRecursive(prev, id, (b) => {
+        if (!b.logicOperator) {
+          return {
+            ...b,
+            logicOperator: 'AND',
+            secondCondition: b.secondCondition || {
+              kind: defaultSecondKind,
+              negate: false,
+            },
+          };
+        }
+        if (b.logicOperator === 'AND') {
+          return { ...b, logicOperator: 'OR' };
+        }
+        return {
+          ...b,
+          logicOperator: undefined,
+          secondCondition: undefined,
+        };
+      })
+    );
+  };
+
+  const handleCycleSecondCondKind = (id: string) => {
+    if (isSimulating) return;
+    sounds.playClick();
+    const varNames = Object.keys(level.initialVariables || {});
+    const allowedKinds: Array<'IS_OBSTACLE_AHEAD' | 'IS_BLUE' | 'IS_YELLOW' | 'VAR'> = [
+      'IS_OBSTACLE_AHEAD',
+      'IS_BLUE',
+      'IS_YELLOW',
+      ...(varNames.length > 0 ? (['VAR'] as const) : []),
+    ];
+    setCurrentList((prev) =>
+      mapBlocksRecursive(prev, id, (b) => {
+        const curKind = b.secondCondition?.kind || 'IS_OBSTACLE_AHEAD';
+        const idx = allowedKinds.indexOf(curKind);
+        const nextKind = allowedKinds[(idx + 1) % allowedKinds.length];
+        return {
+          ...b,
+          secondCondition: {
+            kind: nextKind,
+            negate: b.secondCondition?.negate ?? false,
+            varName: nextKind === 'VAR' ? varNames[0] || 'baterai' : undefined,
+            varOperator: nextKind === 'VAR' ? '>' : undefined,
+            varValue: nextKind === 'VAR' ? 0 : undefined,
+          },
+        };
+      })
+    );
+  };
+
+  const handleToggleSecondNegate = (id: string) => {
+    if (isSimulating) return;
+    sounds.playClick();
+    setCurrentList((prev) =>
+      mapBlocksRecursive(prev, id, (b) => {
+        if (!b.secondCondition) return b;
+        return {
+          ...b,
+          secondCondition: {
+            ...b.secondCondition,
+            negate: !b.secondCondition.negate,
+          },
+        };
+      })
     );
   };
 
@@ -1493,6 +1575,12 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                         onCycleVarOperator={handleCycleVarOperator}
                         onToggleColor={handleToggleColor}
                         onToggleNegate={handleToggleNegate}
+                        onCycleLogicGate={handleCycleLogicGate}
+                        onCycleSecondCondKind={handleCycleSecondCondKind}
+                        onToggleSecondNegate={handleToggleSecondNegate}
+                        breakpoints={breakpoints}
+                        onToggleBreakpoint={onToggleBreakpoint}
+                        pausedBreakpointBlockId={pausedBreakpointBlockId}
                         onAddChild={handleAddChildCommand}
                         onToggleElseBranch={handleToggleElseBranch}
                         draggingBlockId={draggingBlockId}
@@ -1576,6 +1664,12 @@ interface BlockCardProps {
   onCycleVarOperator: (id: string) => void;
   onToggleColor: (id: string) => void;
   onToggleNegate: (id: string) => void;
+  onCycleLogicGate: (id: string) => void;
+  onCycleSecondCondKind: (id: string) => void;
+  onToggleSecondNegate: (id: string) => void;
+  breakpoints?: Set<string>;
+  onToggleBreakpoint?: (id: string) => void;
+  pausedBreakpointBlockId?: string | null;
   onAddChild: (parentId: string, type: CommandType, branch?: 'THEN' | 'ELSE') => void;
   onToggleElseBranch: (id: string, enable: boolean) => void;
   draggingBlockId: string | null;
@@ -1627,6 +1721,12 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   onCycleVarOperator,
   onToggleColor,
   onToggleNegate,
+  onCycleLogicGate,
+  onCycleSecondCondKind,
+  onToggleSecondNegate,
+  breakpoints,
+  onToggleBreakpoint,
+  pausedBreakpointBlockId,
   onAddChild,
   onToggleElseBranch,
   draggingBlockId,
@@ -1643,6 +1743,8 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
 }) => {
   const [showQuickThen, setShowQuickThen] = useState(false);
   const [showQuickElse, setShowQuickElse] = useState(false);
+  const hasBreakpoint = Boolean(breakpoints?.has(block.id));
+  const isPausedAtBreakpoint = pausedBreakpointBlockId === block.id;
 
   const isLoop = block.type === 'REPEAT';
   const isWhileVar = block.type === 'WHILE_VAR';
@@ -1692,10 +1794,25 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
       label = `Selama (${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0})`;
       bgStyle = 'bg-purple-800 border-purple-400/40 text-white';
       break;
-    case 'IF_VAR':
-      label = `Jika (${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0})`;
+    case 'IF_VAR': {
+      const baseIfVar = `${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0}`;
+      if (block.logicOperator && block.secondCondition) {
+        const sc = block.secondCondition;
+        const scLabel =
+          sc.kind === 'IS_BLUE'
+            ? 'Ubin Biru'
+            : sc.kind === 'IS_YELLOW'
+            ? 'Ubin Kuning'
+            : sc.kind === 'IS_OBSTACLE_AHEAD'
+            ? 'Ada Halangan'
+            : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
+        label = `Jika (${baseIfVar} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+      } else {
+        label = `Jika (${baseIfVar})`;
+      }
       bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
       break;
+    }
     case 'READ_LIST':
       label = `Baca Daftar List: [${block.listName || 'daftar_rute'}]`;
       bgStyle = 'bg-blue-700 border-blue-400/40 text-white';
@@ -1710,16 +1827,45 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
       break;
     case 'IF_COLOR': {
       const colName = block.conditionColor === 'BLUE' ? 'Biru' : 'Kuning';
-      label = block.negateCondition ? `Jika BUKAN di Ubin ${colName}` : `Jika di Ubin ${colName}`;
+      const baseColor = block.negateCondition ? `BUKAN Ubin ${colName}` : `Ubin ${colName}`;
+      if (block.logicOperator && block.secondCondition) {
+        const sc = block.secondCondition;
+        const scLabel =
+          sc.kind === 'IS_BLUE'
+            ? 'Ubin Biru'
+            : sc.kind === 'IS_YELLOW'
+            ? 'Ubin Kuning'
+            : sc.kind === 'IS_OBSTACLE_AHEAD'
+            ? 'Ada Halangan'
+            : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
+        label = `Jika (${baseColor} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+      } else {
+        label = block.negateCondition ? `Jika BUKAN di Ubin ${colName}` : `Jika di Ubin ${colName}`;
+      }
       bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
       break;
     }
-    case 'IF_OBSTACLE':
-      label = block.negateCondition
-        ? 'Jika TIDAK Ada Halangan di Depan'
-        : 'Jika Ada Halangan di Depan';
+    case 'IF_OBSTACLE': {
+      const baseObs = block.negateCondition ? 'TIDAK Halangan' : 'Ada Halangan';
+      if (block.logicOperator && block.secondCondition) {
+        const sc = block.secondCondition;
+        const scLabel =
+          sc.kind === 'IS_BLUE'
+            ? 'Ubin Biru'
+            : sc.kind === 'IS_YELLOW'
+            ? 'Ubin Kuning'
+            : sc.kind === 'IS_OBSTACLE_AHEAD'
+            ? 'Ada Halangan'
+            : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
+        label = `Jika (${baseObs} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+      } else {
+        label = block.negateCondition
+          ? 'Jika TIDAK Ada Halangan di Depan'
+          : 'Jika Ada Halangan di Depan';
+      }
       bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
       break;
+    }
     case 'CALL_F1':
       label = 'Panggil Fungsi F1()';
       bgStyle = 'bg-emerald-600 border-emerald-400/40 text-white';
@@ -1770,7 +1916,9 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
           ? 'ring-2 ring-emerald-300 translate-y-0.5'
           : ''
       } ${
-        isActive
+        isPausedAtBreakpoint
+          ? 'ring-4 ring-rose-400 shadow-rose-500/40 z-10'
+          : isActive
           ? 'ring-4 ring-yellow-400 shadow-yellow-500/40 z-10'
           : isTargeted
           ? 'ring-2 ring-amber-300'
@@ -1790,15 +1938,33 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
               <GripVertical className="w-3.5 h-3.5" />
             </span>
           )}
+          {onToggleBreakpoint && (
+            <button
+              type="button"
+              onClick={() => onToggleBreakpoint(block.id)}
+              className={`w-4 h-4 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                hasBreakpoint
+                  ? 'bg-rose-500 ring-2 ring-rose-200 shadow-sm'
+                  : 'bg-black/25 hover:bg-rose-500/60 border border-white/25'
+              }`}
+              title={hasBreakpoint ? 'Hapus Breakpoint Debug' : 'Pasang Breakpoint (Jeda di blok ini)'}
+            >
+              {hasBreakpoint && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+            </button>
+          )}
           <span className="w-5 h-5 rounded-full bg-black/30 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums shrink-0">
             {index + 1}
           </span>
           <span className="text-xs font-bold truncate drop-shadow-sm">{label}</span>
-          {isActive && (
+          {isPausedAtBreakpoint ? (
+            <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded text-[9px] font-black uppercase tracking-wider shrink-0">
+              Pause BP
+            </span>
+          ) : isActive ? (
             <span className="px-1.5 py-0.2 bg-yellow-400 text-slate-950 rounded text-[9px] font-black uppercase tracking-wider shrink-0">
               Aktif
             </span>
-          )}
+          ) : null}
         </div>
 
         {/* Action Controls: Parameters, Insert After, Duplicate, Move Up/Down, Delete */}
@@ -1882,6 +2048,53 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
             >
               {block.negateCondition ? 'NOT (!=)' : 'NOT'}
             </button>
+          )}
+
+          {isConditional && (
+            <>
+              <button
+                onClick={() => onCycleLogicGate(block.id)}
+                disabled={isSimulating}
+                className={`text-[10px] font-bold px-2 py-1 rounded-lg mr-0.5 transition-colors ${
+                  block.logicOperator
+                    ? 'bg-fuchsia-800/90 text-fuchsia-100 border border-fuchsia-300/60'
+                    : 'bg-black/30 text-white/90 hover:bg-black/50'
+                }`}
+                title="Gabungkan dua syarat dengan gerbang logika AND / OR"
+              >
+                {block.logicOperator || '+ AND/OR'}
+              </button>
+              {block.logicOperator && block.secondCondition && (
+                <>
+                  <button
+                    onClick={() => onCycleSecondCondKind(block.id)}
+                    disabled={isSimulating}
+                    className="text-[10px] font-bold px-2 py-1 bg-black/35 hover:bg-black/55 rounded-lg mr-0.5 text-cyan-200 transition-colors"
+                    title="Ganti kondisi kedua pada gerbang AND/OR"
+                  >
+                    {block.secondCondition.kind === 'IS_BLUE'
+                      ? 'Ubin Biru'
+                      : block.secondCondition.kind === 'IS_YELLOW'
+                      ? 'Ubin Kuning'
+                      : block.secondCondition.kind === 'IS_OBSTACLE_AHEAD'
+                      ? 'Halangan'
+                      : `${block.secondCondition.varName || 'baterai'}>0`}
+                  </button>
+                  <button
+                    onClick={() => onToggleSecondNegate(block.id)}
+                    disabled={isSimulating}
+                    className={`text-[10px] font-bold px-1.5 py-1 rounded-lg mr-0.5 transition-colors ${
+                      block.secondCondition.negate
+                        ? 'bg-rose-900/90 text-rose-100 border border-rose-300/60'
+                        : 'bg-black/30 text-white/80 hover:bg-black/50'
+                    }`}
+                    title="Negasi (NOT) untuk kondisi kedua"
+                  >
+                    {block.secondCondition.negate ? 'NOT2' : '!2'}
+                  </button>
+                </>
+              )}
+            </>
           )}
 
           {isConditional && !hasElseBranch && (
@@ -2015,6 +2228,12 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     onCycleVarOperator={onCycleVarOperator}
                     onToggleColor={onToggleColor}
                     onToggleNegate={onToggleNegate}
+                    onCycleLogicGate={onCycleLogicGate}
+                    onCycleSecondCondKind={onCycleSecondCondKind}
+                    onToggleSecondNegate={onToggleSecondNegate}
+                    breakpoints={breakpoints}
+                    onToggleBreakpoint={onToggleBreakpoint}
+                    pausedBreakpointBlockId={pausedBreakpointBlockId}
                     onAddChild={onAddChild}
                     onToggleElseBranch={onToggleElseBranch}
                     draggingBlockId={draggingBlockId}
@@ -2121,6 +2340,12 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     onCycleVarOperator={onCycleVarOperator}
                     onToggleColor={onToggleColor}
                     onToggleNegate={onToggleNegate}
+                    onCycleLogicGate={onCycleLogicGate}
+                    onCycleSecondCondKind={onCycleSecondCondKind}
+                    onToggleSecondNegate={onToggleSecondNegate}
+                    breakpoints={breakpoints}
+                    onToggleBreakpoint={onToggleBreakpoint}
+                    pausedBreakpointBlockId={pausedBreakpointBlockId}
                     onAddChild={onAddChild}
                     onToggleElseBranch={onToggleElseBranch}
                     draggingBlockId={draggingBlockId}

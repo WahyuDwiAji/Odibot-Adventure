@@ -102,6 +102,11 @@ export async function syncProgressIfSignedIn(updated: UserProgress): Promise<voi
       displayName,
       updated
     );
+
+    if (updated.joinedRoomCode) {
+      const { syncStudentProgressToRoom } = await import('./classroomService');
+      await syncStudentProgressToRoom(updated.joinedRoomCode, updated, displayName);
+    }
   } catch {
     // Ignore silent sync failures
   }

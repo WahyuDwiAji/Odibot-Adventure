@@ -6,7 +6,9 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { getTitleBackgroundTheme } from '../utils/titleThemes';
 import { RobotSkinId } from '../types/game';
 import {
+  loadAiLabModal,
   loadConceptModal,
+  loadConceptQuizModal,
   loadCurriculumModal,
   loadGameSession,
   loadGoogleCloudSyncModal,
@@ -17,6 +19,7 @@ import {
   loadSettingsModal,
   loadSkinSelectorModal,
   prefetchIdleChunks,
+  safePrefetch,
 } from '../utils/preload';
 import {
   Play,
@@ -36,6 +39,8 @@ import {
   Calendar,
   SlidersHorizontal,
   Flame,
+  Brain,
+  ClipboardCheck,
 } from 'lucide-react';
 
 interface TitleScreenProps {
@@ -47,6 +52,8 @@ interface TitleScreenProps {
   onOpenCurriculum?: () => void;
   onOpenDailyChallenge?: () => void;
   onOpenSettings?: () => void;
+  onOpenAiLab?: () => void;
+  onOpenQuiz?: () => void;
   onOpenGuide?: () => void;
   onOpenGoogleLogin?: () => void;
   onOpenLeaderboard?: () => void;
@@ -79,6 +86,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onOpenCurriculum,
   onOpenDailyChallenge,
   onOpenSettings,
+  onOpenAiLab,
+  onOpenQuiz,
   onOpenGuide,
   onOpenGoogleLogin,
   onOpenLeaderboard,
@@ -168,8 +177,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenCurriculum();
               }}
-              onMouseEnter={() => void loadCurriculumModal()}
-              onTouchStart={() => void loadCurriculumModal()}
+              onMouseEnter={() => safePrefetch(loadCurriculumModal)}
+              onTouchStart={() => safePrefetch(loadCurriculumModal)}
               className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/45 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
               title="CP & ATP Koding (Kurikulum Merdeka) & Mode Guru"
             >
@@ -185,8 +194,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenGoogleLogin();
               }}
-              onMouseEnter={() => void loadGoogleCloudSyncModal()}
-              onTouchStart={() => void loadGoogleCloudSyncModal()}
+              onMouseEnter={() => safePrefetch(loadGoogleCloudSyncModal)}
+              onTouchStart={() => safePrefetch(loadGoogleCloudSyncModal)}
               className={`flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 userProfile
                   ? 'bg-slate-900/90 border-emerald-500/50 text-emerald-300 hover:border-emerald-400'
@@ -225,8 +234,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenLeaderboard();
               }}
-              onMouseEnter={() => void loadLeaderboardModal()}
-              onTouchStart={() => void loadLeaderboardModal()}
+              onMouseEnter={() => safePrefetch(loadLeaderboardModal)}
+              onTouchStart={() => safePrefetch(loadLeaderboardModal)}
               className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-500/45 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
               title="Papan Peringkat Odibot (Firebase)"
             >
@@ -242,8 +251,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenGuide();
               }}
-              onMouseEnter={() => void loadGuideModal()}
-              onTouchStart={() => void loadGuideModal()}
+              onMouseEnter={() => safePrefetch(loadGuideModal)}
+              onTouchStart={() => safePrefetch(loadGuideModal)}
               className="hidden sm:flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
               title="Panduan Menggunakan Odibot"
             >
@@ -259,8 +268,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenSkinSelector();
               }}
-              onMouseEnter={() => void loadSkinSelectorModal()}
-              onTouchStart={() => void loadSkinSelectorModal()}
+              onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
+              onTouchStart={() => safePrefetch(loadSkinSelectorModal)}
               className="flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-purple-500/40 rounded-xl text-xs font-semibold text-purple-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
               title="Bengkel Kostum Robot Odibot"
             >
@@ -276,8 +285,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenSettings();
               }}
-              onMouseEnter={() => void loadSettingsModal()}
-              onTouchStart={() => void loadSettingsModal()}
+              onMouseEnter={() => safePrefetch(loadSettingsModal)}
+              onTouchStart={() => safePrefetch(loadSettingsModal)}
               className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
               title={isEn ? 'Audio & Accessibility Settings' : 'Pengaturan Audio, BGM & Aksesibilitas'}
             >
@@ -304,7 +313,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
         <div
           className="relative mb-3 cursor-pointer group"
           onClick={onOpenSkinSelector}
-          onMouseEnter={() => void loadSkinSelectorModal()}
+          onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
           title="Klik untuk ganti kostum Odibot"
         >
           <OdibotMascot
@@ -372,8 +381,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               sounds.playClick();
               onStartGame();
             }}
-            onMouseEnter={() => void loadGameSession()}
-            onTouchStart={() => void loadGameSession()}
+            onMouseEnter={() => safePrefetch(loadGameSession)}
+            onTouchStart={() => safePrefetch(loadGameSession)}
             className="w-full sm:w-auto min-h-[48px] px-7 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold font-display text-base rounded-xl shadow-lg shadow-cyan-500/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
           >
             <Play className="w-5 h-5 fill-current shrink-0" />
@@ -386,12 +395,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               onOpenLevelSelect();
             }}
             onMouseEnter={() => {
-              void loadGameSession();
-              void loadLevelSelectModal();
+              safePrefetch(loadGameSession);
+              safePrefetch(loadLevelSelectModal);
             }}
             onTouchStart={() => {
-              void loadGameSession();
-              void loadLevelSelectModal();
+              safePrefetch(loadGameSession);
+              safePrefetch(loadLevelSelectModal);
             }}
             className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl font-medium text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
           >
@@ -405,8 +414,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenDailyChallenge();
               }}
-              onMouseEnter={() => void loadGameSession()}
-              onTouchStart={() => void loadGameSession()}
+              onMouseEnter={() => safePrefetch(loadGameSession)}
+              onTouchStart={() => safePrefetch(loadGameSession)}
               className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 border ${
                 dailyCompletedToday
                   ? 'bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-200 border-emerald-500/50'
@@ -426,6 +435,38 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               </span>
             </button>
           )}
+
+          {onOpenAiLab && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenAiLab();
+              }}
+              onMouseEnter={() => safePrefetch(loadAiLabModal)}
+              onTouchStart={() => safePrefetch(loadAiLabModal)}
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-fuchsia-950/75 hover:bg-fuchsia-900/85 text-fuchsia-200 border border-fuchsia-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              title="Eksplorasi Pathfinder BFS vs A* dan Pelatih Decision Tree KA"
+            >
+              <Brain className="w-4 h-4 text-fuchsia-400 shrink-0" />
+              <span>{isEn ? 'AI Mini-Lab' : 'Lab Mini KA'}</span>
+            </button>
+          )}
+
+          {onOpenQuiz && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenQuiz();
+              }}
+              onMouseEnter={() => safePrefetch(loadConceptQuizModal)}
+              onTouchStart={() => safePrefetch(loadConceptQuizModal)}
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-teal-950/75 hover:bg-teal-900/85 text-teal-200 border border-teal-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              title="Uji Pemahaman Konsep per Sektor"
+            >
+              <ClipboardCheck className="w-4 h-4 text-teal-400 shrink-0" />
+              <span>{isEn ? 'Concept Quiz' : 'Kuis Konsep'}</span>
+            </button>
+          )}
         </div>
 
         {/* Secondary Educational Modes */}
@@ -435,8 +476,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               sounds.playClick();
               onOpenConceptGuide();
             }}
-            onMouseEnter={() => void loadConceptModal()}
-            onTouchStart={() => void loadConceptModal()}
+            onMouseEnter={() => safePrefetch(loadConceptModal)}
+            onTouchStart={() => safePrefetch(loadConceptModal)}
             className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-cyan-900/40 hover:border-cyan-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
           >
             <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
@@ -457,8 +498,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               sounds.playClick();
               onOpenDebugMode();
             }}
-            onMouseEnter={() => void loadGameSession()}
-            onTouchStart={() => void loadGameSession()}
+            onMouseEnter={() => safePrefetch(loadGameSession)}
+            onTouchStart={() => safePrefetch(loadGameSession)}
             className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-rose-900/40 hover:border-rose-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
           >
             <div className="w-10 h-10 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
@@ -480,12 +521,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               onOpenSandbox();
             }}
             onMouseEnter={() => {
-              void loadGameSession();
-              void loadSandboxEditor();
+              safePrefetch(loadGameSession);
+              safePrefetch(loadSandboxEditor);
             }}
             onTouchStart={() => {
-              void loadGameSession();
-              void loadSandboxEditor();
+              safePrefetch(loadGameSession);
+              safePrefetch(loadSandboxEditor);
             }}
             className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-amber-900/40 hover:border-amber-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
           >
@@ -508,8 +549,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 sounds.playClick();
                 onOpenCurriculum();
               }}
-              onMouseEnter={() => void loadCurriculumModal()}
-              onTouchStart={() => void loadCurriculumModal()}
+              onMouseEnter={() => safePrefetch(loadCurriculumModal)}
+              onTouchStart={() => safePrefetch(loadCurriculumModal)}
               className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-emerald-900/40 hover:border-emerald-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
             >
               <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">

@@ -18,7 +18,9 @@ import { runSimulation, SimulationResult } from '../utils/simulation';
 import { countTotalBlocks, blocksToPython, getLevelThresholds } from '../utils/codeConverter';
 import { sounds } from '../utils/audio';
 import {
+  loadAiLabModal,
   loadConceptModal,
+  loadConceptQuizModal,
   loadCurriculumModal,
   loadGoogleCloudSyncModal,
   loadGuideModal,
@@ -30,6 +32,7 @@ import {
   loadSettingsModal,
   loadSkinSelectorModal,
   prefetchPlayingModals,
+  safePrefetch,
 } from '../utils/preload';
 import {
   generateDailyChallengeLevel,
@@ -37,6 +40,8 @@ import {
   recordDailyCompletion,
 } from '../utils/dailyChallenge';
 import { syncProgressIfSignedIn } from '../services/cloudSyncLoader';
+import { syncStudentProgressToRoom } from '../services/classroomService';
+import { getQuizForZone } from '../data/quizzes';
 
 import { IsometricCanvas } from './IsometricCanvas';
 import { BlockWorkspace } from './BlockWorkspace';
@@ -69,6 +74,8 @@ import {
   Play,
   RotateCcw,
   StepForward,
+  StepBack,
+  Pause,
   Lightbulb,
   Compass,
   ArrowLeft,
@@ -95,6 +102,8 @@ import {
   Trophy,
   GraduationCap,
   SlidersHorizontal,
+  Brain,
+  ClipboardCheck,
 } from 'lucide-react';
 
 export type GameLaunchMode =
@@ -196,6 +205,10 @@ interface GameSessionProps {
   onOpenConceptModal: (topic?: string) => void;
   onOpenCurriculum?: () => void;
   onOpenSettings?: () => void;
+  onOpenAiLab?: () => void;
+  onOpenQuiz?: (quizId?: string) => void;
+  colorblindMode?: boolean;
+  ttsEnabled?: boolean;
   onDailyChallengeCompleted?: () => void;
   onOpenGuide: () => void;
   onOpenGoogleSync: () => void;
@@ -226,6 +239,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
   onOpenConceptModal,
   onOpenCurriculum,
   onOpenSettings,
+  onOpenAiLab,
+  onOpenQuiz,
+  colorblindMode = false,
+  ttsEnabled = false,
   onDailyChallengeCompleted,
   onOpenGuide,
   onOpenGoogleSync,
@@ -311,12 +328,16 @@ export const GameSession: React.FC<GameSessionProps> = ({
     return () => clearTimeout(timer);
   }, [currentLevel.id, mainBlocks, f1Blocks, f2Blocks]);
 
-  // Simulation state
+  // Simulation & Step Debugger state
   const [isSimulating, setIsSimulating] = useState(false);
   const [simulationSpeed, setSimulationSpeed] = useState<1 | 2 | 4>(1);
   const [activeExecutingBlockId, setActiveExecutingBlockId] = useState<string | undefined>(undefined);
   const [activeAction, setActiveAction] = useState<string | undefined>(undefined);
   const [simulationErrorMessage, setSimulationErrorMessage] = useState<string | null>(null);
+  const [breakpoints, setBreakpoints] = useState<Set<string>>(() => new Set());
+  const [pausedAtBreakpoint, setPausedAtBreakpoint] = useState(false);
+  const [pausedBreakpointBlockId, setPausedBreakpointBlockId] = useState<string | null>(null);
+  const [currentStepIdxState, setCurrentStepIdxState] = useState(0);
 
   // Victory celebration state
   const [isVictory, setIsVictory] = useState(false);
@@ -404,6 +425,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
   const processNextStepRef = useRef<(simResult: SimulationResult, runId: number) => void>(() => {});
   const handleRunCodeRef = useRef<() => void>(() => {});
   const isSimulatingRef = useRef<boolean>(false);
+  const breakpointsRef = useRef<Set<string>>(breakpoints);
+  breakpointsRef.current = breakpoints;
+  const skipNextBreakpointCheckRef = useRef<boolean>(false);
   const levelStartTimeRef = useRef<number>(Date.now());
   const levelAttemptsRef = useRef<number>(0);
   const levelFailureCountRef = useRef<number>(0);
@@ -509,6 +533,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
     setAutoRunCountdown(null);
     setCurrentLevel(level);
     setIsSimulating(false);
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+    skipNextBreakpointCheckRef.current = false;
+    setBreakpoints(new Set());
+    simulationStepsRef.current = [];
+    currentSimResultRef.current = null;
+    currentStepIndexRef.current = 0;
+    setCurrentStepIdxState(0);
     setIsVictory(false);
     setShowVictoryModal(false);
     setNewlyUnlockedBadges([]);
@@ -527,7 +559,13 @@ export const GameSession: React.FC<GameSessionProps> = ({
     }
 
     const clonedTiles: TileData[][] = level.tiles.map((row) =>
-      row.map((t) => ({ ...t }))
+      row.map((t) => ({
+        ...t,
+        portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+        switchTargetCoords: t.switchTargetCoords
+          ? t.switchTargetCoords.map((c) => ({ ...c }))
+          : undefined,
+      }))
     );
     setTiles(clonedTiles);
 
@@ -740,10 +778,27 @@ export const GameSession: React.FC<GameSessionProps> = ({
     }
   }, [currentLevel]);
 
+  const handleToggleBreakpoint = useCallback((id: string) => {
+    sounds.playClick();
+    setBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
   const resetLevelState = useCallback(() => {
     simulationRunIdRef.current += 1;
     setAutoRunCountdown(null);
     setIsSimulating(false);
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+    skipNextBreakpointCheckRef.current = false;
+    simulationStepsRef.current = [];
+    currentSimResultRef.current = null;
+    currentStepIndexRef.current = 0;
+    setCurrentStepIdxState(0);
     setIsVictory(false);
     setShowVictoryModal(false);
     setNewlyUnlockedBadges([]);
@@ -761,7 +816,13 @@ export const GameSession: React.FC<GameSessionProps> = ({
     }
 
     const clonedTiles: TileData[][] = currentLevel.tiles.map((row) =>
-      row.map((t) => ({ ...t }))
+      row.map((t) => ({
+        ...t,
+        portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+        switchTargetCoords: t.switchTargetCoords
+          ? t.switchTargetCoords.map((c) => ({ ...c }))
+          : undefined,
+      }))
     );
     setTiles(clonedTiles);
 
@@ -774,7 +835,11 @@ export const GameSession: React.FC<GameSessionProps> = ({
     });
     setCrystalsCollected(0);
     setCurrentVariables({ ...(currentLevel.initialVariables || {}) });
-    setCurrentLists({ ...(currentLevel.initialLists || {}) });
+    setCurrentLists(
+      Object.fromEntries(
+        Object.entries(currentLevel.initialLists || {}).map(([k, arr]) => [k, [...arr]])
+      )
+    );
     setExecutionHistory([]);
   }, [currentLevel]);
 
@@ -834,12 +899,24 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
     if (step.tileStateChanges && step.tileStateChanges.length > 0) {
       setTiles((prev) => {
-        const copy = prev.map((row) => row.map((t) => ({ ...t })));
+        const copy = prev.map((row) =>
+          row.map((t) => ({
+            ...t,
+            portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+            switchTargetCoords: t.switchTargetCoords
+              ? t.switchTargetCoords.map((c) => ({ ...c }))
+              : undefined,
+          }))
+        );
         step.tileStateChanges?.forEach((chg) => {
           if (copy[chg.y]?.[chg.x]) {
+            if (chg.type !== undefined) copy[chg.y][chg.x].type = chg.type;
+            if (chg.height !== undefined) copy[chg.y][chg.x].height = chg.height;
             if (chg.hasCrystal !== undefined) copy[chg.y][chg.x].hasCrystal = chg.hasCrystal;
+            if (chg.hasCrate !== undefined) copy[chg.y][chg.x].hasCrate = chg.hasCrate;
             if (chg.isSwitchActive !== undefined) copy[chg.y][chg.x].isSwitchActive = chg.isSwitchActive;
             if (chg.isHazardActive !== undefined) copy[chg.y][chg.x].isHazardActive = chg.isHazardActive;
+            if (chg.isChargerUsed !== undefined) copy[chg.y][chg.x].isChargerUsed = chg.isChargerUsed;
           }
         });
         return copy;
@@ -920,6 +997,13 @@ export const GameSession: React.FC<GameSessionProps> = ({
       } catch {}
 
       void syncProgressIfSignedIn(updated);
+      if (updated.joinedRoomCode) {
+        void syncStudentProgressToRoom(
+          updated.joinedRoomCode,
+          { ...updated, currentLevelId: currentLevel.id },
+          updated.userProfile?.displayName
+        );
+      }
     },
     [currentLevel, setProgress, onDailyChallengeCompleted]
   );
@@ -927,6 +1011,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
   const finalizeSimulationResult = useCallback(
     (simResult: SimulationResult) => {
       setIsSimulating(false);
+      setPausedAtBreakpoint(false);
+      setPausedBreakpointBlockId(null);
       setActiveExecutingBlockId(undefined);
       setActiveAction(undefined);
 
@@ -979,8 +1065,22 @@ export const GameSession: React.FC<GameSessionProps> = ({
     }
 
     const currentStep = steps[idx];
+
+    if (!skipNextBreakpointCheckRef.current && breakpointsRef.current.has(currentStep.blockId)) {
+      setPausedAtBreakpoint(true);
+      setPausedBreakpointBlockId(currentStep.blockId);
+      setActiveExecutingBlockId(currentStep.blockId);
+      setActiveAction(undefined);
+      sounds.playClick();
+      return;
+    }
+    skipNextBreakpointCheckRef.current = false;
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+
     executeStep(currentStep);
     currentStepIndexRef.current = idx + 1;
+    setCurrentStepIdxState(idx + 1);
 
     if (
       currentStep.status === 'FALLEN' ||
@@ -989,6 +1089,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
       currentStep.status === 'OUT_OF_ENERGY'
     ) {
       setIsSimulating(false);
+      setPausedAtBreakpoint(false);
+      setPausedBreakpointBlockId(null);
       setActiveAction(undefined);
       recordLevelFailure(currentStep.message || 'Pergerakan robot terhenti!');
       return;
@@ -1129,6 +1231,119 @@ export const GameSession: React.FC<GameSessionProps> = ({
         return;
       }
 
+      if (action === 'JUMP' && targetTile.hasCrate) {
+        sounds.playBump();
+        setSimulationErrorMessage('Ada peti di depan! Gunakan "Maju" untuk mendorongnya.');
+        return;
+      }
+
+      let updatedTiles: TileData[][] = tiles.map((row) =>
+        row.map((t) => ({
+          ...t,
+          portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+          switchTargetCoords: t.switchTargetCoords
+            ? t.switchTargetCoords.map((c) => ({ ...c }))
+            : undefined,
+        }))
+      );
+      let tilesChanged = false;
+
+      if (action === 'MOVE_FORWARD' && updatedTiles[ny][nx].hasCrate) {
+        const cx = nx + vec.dx;
+        const cy = ny + vec.dy;
+        if (
+          cx < 0 ||
+          cx >= currentLevel.gridWidth ||
+          cy < 0 ||
+          cy >= currentLevel.gridHeight ||
+          !updatedTiles[cy]?.[cx]
+        ) {
+          sounds.playBump();
+          setSimulationErrorMessage('Peti tidak bisa didorong keluar dari batas arena.');
+          return;
+        }
+        const destTile = updatedTiles[cy][cx];
+        if (destTile.hasCrate) {
+          sounds.playBump();
+          setSimulationErrorMessage('Dua peti tidak dapat didorong bersamaan!');
+          return;
+        }
+        if (destTile.type !== 'EMPTY') {
+          if (destTile.height !== targetTile.height) {
+            sounds.playBump();
+            setSimulationErrorMessage('Peti terhalang perbedaan ketinggian tebing!');
+            return;
+          }
+          if (destTile.type === 'HAZARD' && destTile.isHazardActive) {
+            sounds.playBump();
+            setSimulationErrorMessage('Peti tidak bisa didorong menembus laser aktif!');
+            return;
+          }
+        }
+        updatedTiles[ny][nx].hasCrate = false;
+        if (destTile.type === 'EMPTY') {
+          destTile.type = 'PATH';
+          destTile.height = targetTile.height;
+          destTile.hasCrate = false;
+        } else {
+          destTile.hasCrate = true;
+          if (destTile.type === 'SWITCH') {
+            destTile.isSwitchActive = true;
+            if (destTile.switchTargetCoords && destTile.switchTargetCoords.length > 0) {
+              destTile.switchTargetCoords.forEach((coord) => {
+                const ht = updatedTiles[coord.y]?.[coord.x];
+                if (ht && ht.type === 'HAZARD') ht.isHazardActive = false;
+              });
+            } else {
+              updatedTiles.forEach((row) => {
+                row.forEach((t) => {
+                  if (t.type === 'HAZARD') t.isHazardActive = false;
+                });
+              });
+            }
+          }
+        }
+        tilesChanged = true;
+      }
+
+      let chargerBonus = 0;
+      const landed = updatedTiles[ny][nx];
+      if (landed.type === 'CHARGER' && !landed.isChargerUsed) {
+        landed.isChargerUsed = true;
+        chargerBonus = 4;
+        tilesChanged = true;
+      }
+
+      let finalX = nx;
+      let finalY = ny;
+      let finalHeight = landed.height;
+
+      if (landed.type === 'PORTAL') {
+        let dest: { x: number; y: number } | null = null;
+        if (landed.portalTarget) {
+          const pt = updatedTiles[landed.portalTarget.y]?.[landed.portalTarget.x];
+          if (pt && pt.type !== 'EMPTY') dest = { ...landed.portalTarget };
+        }
+        if (!dest) {
+          const pid = landed.portalPairId ?? 1;
+          for (let py = 0; py < currentLevel.gridHeight && !dest; py++) {
+            for (let px = 0; px < currentLevel.gridWidth; px++) {
+              if (px === nx && py === ny) continue;
+              const cand = updatedTiles[py]?.[px];
+              if (cand?.type === 'PORTAL' && (cand.portalPairId ?? 1) === pid) {
+                dest = { x: px, y: py };
+                break;
+              }
+            }
+          }
+        }
+        if (dest) {
+          finalX = dest.x;
+          finalY = dest.y;
+          finalHeight = updatedTiles[dest.y]?.[dest.x]?.height ?? finalHeight;
+        }
+      }
+
       if (action === 'MOVE_FORWARD' && currentVariables['baterai'] !== undefined) {
         if (currentVariables['baterai'] <= 0) {
           sounds.playBump();
@@ -1137,13 +1352,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
         }
         setCurrentVariables((prev) => ({
           ...prev,
-          baterai: Math.max(0, (prev.baterai || 0) - 1),
+          baterai: Math.max(0, (prev.baterai || 0) - 1) + chargerBonus,
           ...(prev.langkah !== undefined ? { langkah: (prev.langkah || 0) + 1 } : {}),
         }));
-      } else if (currentVariables['langkah'] !== undefined) {
+      } else if (chargerBonus > 0 || currentVariables['langkah'] !== undefined) {
         setCurrentVariables((prev) => ({
           ...prev,
-          langkah: (prev.langkah || 0) + 1,
+          ...(chargerBonus > 0 ? { baterai: (prev.baterai || 0) + chargerBonus } : {}),
+          ...(prev.langkah !== undefined ? { langkah: (prev.langkah || 0) + 1 } : {}),
         }));
       }
 
@@ -1156,21 +1372,20 @@ export const GameSession: React.FC<GameSessionProps> = ({
       }
 
       setRobotState({
-        x: nx,
-        y: ny,
-        height: targetTile.height,
+        x: finalX,
+        y: finalY,
+        height: finalHeight,
         dir: robotState.dir,
       });
 
-      let updatedTiles = tiles;
-      if (targetTile.type === 'SWITCH' && !targetTile.isSwitchActive) {
+      const finalTile = updatedTiles[finalY]?.[finalX];
+      if (finalTile && finalTile.type === 'SWITCH' && !finalTile.isSwitchActive) {
         sounds.playSwitch();
-        updatedTiles = tiles.map((row) => row.map((t) => ({ ...t })));
-        const sw = updatedTiles[ny][nx];
-        sw.isSwitchActive = true;
+        finalTile.isSwitchActive = true;
+        tilesChanged = true;
 
-        if (sw.switchTargetCoords && sw.switchTargetCoords.length > 0) {
-          sw.switchTargetCoords.forEach((coord) => {
+        if (finalTile.switchTargetCoords && finalTile.switchTargetCoords.length > 0) {
+          finalTile.switchTargetCoords.forEach((coord) => {
             const ht = updatedTiles[coord.y]?.[coord.x];
             if (ht && ht.type === 'HAZARD') {
               ht.isHazardActive = false;
@@ -1185,16 +1400,21 @@ export const GameSession: React.FC<GameSessionProps> = ({
             });
           });
         }
-        setTiles(updatedTiles);
         setCurrentVariables((prev) => ({
           ...prev,
           ...(prev.saklar_aktif !== undefined ? { saklar_aktif: 1 } : {}),
-          ...(prev.saklar1 !== undefined && nx <= 2 ? { saklar1: 1 } : {}),
-          ...(prev.saklar2 !== undefined && nx > 2 ? { saklar2: 1 } : {}),
+          ...(prev.saklar1 !== undefined && finalX <= 2 ? { saklar1: 1 } : {}),
+          ...(prev.saklar2 !== undefined && finalX > 2 ? { saklar2: 1 } : {}),
         }));
       }
 
-      checkManualVictory(nx, ny, updatedTiles);
+      if (tilesChanged) {
+        setTiles(updatedTiles);
+      } else {
+        updatedTiles = tiles;
+      }
+
+      checkManualVictory(finalX, finalY, updatedTiles);
       return;
     }
 
@@ -1361,6 +1581,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
   const handleStepOnce = useCallback(() => {
     sounds.playClick();
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+    skipNextBreakpointCheckRef.current = false;
+
     if (!isSimulating) {
       if (mainBlocks.length === 0) {
         setSimulationErrorMessage('Susun minimal 1 balok perintah terlebih dahulu!');
@@ -1369,11 +1593,13 @@ export const GameSession: React.FC<GameSessionProps> = ({
       resetLevelState();
       levelAttemptsRef.current += 1;
       runFailureRecordedRef.current = false;
+      lastRunBlockCountRef.current = countTotalBlocks(mainBlocks, f1Blocks, f2Blocks);
       const simResult = runSimulation(currentLevel, mainBlocks, f1Blocks, f2Blocks);
       const runId = ++simulationRunIdRef.current;
       currentSimResultRef.current = simResult;
       simulationStepsRef.current = simResult.steps;
       currentStepIndexRef.current = 0;
+      setCurrentStepIdxState(0);
       setIsSimulating(true);
       setMobileTab('ARENA');
 
@@ -1383,6 +1609,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
           const step0 = simResult.steps[0];
           executeStep(step0);
           currentStepIndexRef.current = 1;
+          setCurrentStepIdxState(1);
           if (
             step0.status === 'FALLEN' ||
             step0.status === 'BLOCKED' ||
@@ -1414,6 +1641,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       const step = steps[idx];
       executeStep(step);
       currentStepIndexRef.current = idx + 1;
+      setCurrentStepIdxState(idx + 1);
       if (
         step.status === 'FALLEN' ||
         step.status === 'BLOCKED' ||
@@ -1442,6 +1670,99 @@ export const GameSession: React.FC<GameSessionProps> = ({
     finalizeSimulationResult,
     recordLevelFailure,
   ]);
+
+  const handleStepBack = useCallback(() => {
+    if (isVictory || currentStepIndexRef.current <= 0) return;
+    sounds.playClick();
+    if (simulationTimerRef.current) {
+      clearTimeout(simulationTimerRef.current);
+      simulationTimerRef.current = null;
+    }
+    simulationRunIdRef.current += 1;
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+    skipNextBreakpointCheckRef.current = false;
+
+    const targetIdx = currentStepIndexRef.current - 1;
+    currentStepIndexRef.current = targetIdx;
+    setCurrentStepIdxState(targetIdx);
+    setSimulationErrorMessage(null);
+
+    if (targetIdx <= 0) {
+      const initialTiles: TileData[][] = currentLevel.tiles.map((row) =>
+        row.map((t) => ({
+          ...t,
+          portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+          switchTargetCoords: t.switchTargetCoords
+            ? t.switchTargetCoords.map((c) => ({ ...c }))
+            : undefined,
+        }))
+      );
+      setTiles(initialTiles);
+      const initialHeight = initialTiles[currentLevel.startPos.y]?.[currentLevel.startPos.x]?.height ?? 0;
+      setRobotState({
+        x: currentLevel.startPos.x,
+        y: currentLevel.startPos.y,
+        height: initialHeight,
+        dir: currentLevel.startDir,
+      });
+      setCrystalsCollected(0);
+      setCurrentVariables({ ...(currentLevel.initialVariables || {}) });
+      setCurrentLists(
+        Object.fromEntries(
+          Object.entries(currentLevel.initialLists || {}).map(([k, arr]) => [k, [...arr]])
+        )
+      );
+      setExecutionHistory([]);
+      setActiveExecutingBlockId(undefined);
+      setActiveAction('RESET');
+      setIsSimulating(false);
+      return;
+    }
+
+    const prevStep = simulationStepsRef.current[targetIdx - 1];
+    if (prevStep?.tilesSnapshot) {
+      setTiles(
+        prevStep.tilesSnapshot.map((row) =>
+          row.map((t) => ({
+            ...t,
+            portalTarget: t.portalTarget ? { ...t.portalTarget } : undefined,
+            switchTargetCoords: t.switchTargetCoords
+              ? t.switchTargetCoords.map((c) => ({ ...c }))
+              : undefined,
+          }))
+        )
+      );
+    }
+    if (prevStep) {
+      setRobotState({ ...prevStep.robotState });
+      setCrystalsCollected(prevStep.crystalsCollected);
+      if (prevStep.variablesSnapshot) {
+        setCurrentVariables({ ...prevStep.variablesSnapshot });
+      }
+      if (prevStep.listsSnapshot) {
+        setCurrentLists(
+          Object.fromEntries(
+            Object.entries(prevStep.listsSnapshot).map(([k, arr]) => [k, [...arr]])
+          )
+        );
+      }
+      setActiveExecutingBlockId(prevStep.blockId);
+      setActiveAction(prevStep.action);
+    }
+    setExecutionHistory(simulationStepsRef.current.slice(0, targetIdx));
+    setIsSimulating(true);
+  }, [isVictory, currentLevel]);
+
+  const handleResumeFromBreakpoint = useCallback(() => {
+    if (!currentSimResultRef.current || isVictory) return;
+    sounds.playClick();
+    setPausedAtBreakpoint(false);
+    setPausedBreakpointBlockId(null);
+    skipNextBreakpointCheckRef.current = true;
+    const runId = simulationRunIdRef.current;
+    processNextStepRef.current(currentSimResultRef.current, runId);
+  }, [isVictory]);
 
   const hasNextLevel = useMemo(() => {
     const currentIdx = ALL_LEVELS.findIndex((l) => l.id === currentLevel.id);
@@ -1551,7 +1872,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       return;
     }
     const timer = setTimeout(() => {
-      void loadInteractiveCodingTutorialModal();
+      safePrefetch(loadInteractiveCodingTutorialModal);
       setInteractiveTutorialContext('SANDBOX');
     }, 160);
     return () => clearTimeout(timer);
@@ -1563,7 +1884,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       return;
     }
     const timer = setTimeout(() => {
-      void loadInteractiveCodingTutorialModal();
+      safePrefetch(loadInteractiveCodingTutorialModal);
       setInteractiveTutorialContext('MISSION');
     }, 260);
     return () => clearTimeout(timer);
@@ -1590,7 +1911,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       localStorage.setItem('odibot_walkthrough_done_v1', 'true');
     } catch {}
     if (!missionTutorialDone) {
-      void loadInteractiveCodingTutorialModal();
+      safePrefetch(loadInteractiveCodingTutorialModal);
       setInteractiveTutorialContext('MISSION');
     }
   }, [missionTutorialDone]);
@@ -1710,6 +2031,12 @@ export const GameSession: React.FC<GameSessionProps> = ({
       } else if (e.code === 'KeyF') {
         e.preventDefault();
         handleManualAction('TOGGLE_SWITCH');
+      } else if (e.key === '.') {
+        e.preventDefault();
+        if (!isVictory) handleStepOnce();
+      } else if (e.key === ',') {
+        e.preventDefault();
+        if (!isVictory && currentStepIndexRef.current > 0) handleStepBack();
       }
     };
 
@@ -1718,9 +2045,12 @@ export const GameSession: React.FC<GameSessionProps> = ({
   }, [
     anyModalOpen,
     isSimulating,
+    isVictory,
     handleUndo,
     handleRedo,
     handleRunCode,
+    handleStepOnce,
+    handleStepBack,
     resetLevelState,
     handleManualAction,
     interactiveTutorialContext,
@@ -1823,8 +2153,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
               sounds.playClick();
               setShowLevelSelect(true);
             }}
-            onMouseEnter={() => void loadLevelSelectModal()}
-            onTouchStart={() => void loadLevelSelectModal()}
+            onMouseEnter={() => safePrefetch(loadLevelSelectModal)}
+            onTouchStart={() => safePrefetch(loadLevelSelectModal)}
             className="flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 py-1.5 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-800 text-cyan-300 rounded-xl text-xs font-bold transition-colors min-h-[40px] min-w-[40px]"
             title={`Peta ${ALL_LEVELS.length} Misi Tantangan`}
           >
@@ -1837,8 +2167,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
               sounds.playClick();
               setShowHintModal(true);
             }}
-            onMouseEnter={() => void loadHintModal()}
-            onTouchStart={() => void loadHintModal()}
+            onMouseEnter={() => safePrefetch(loadHintModal)}
+            onTouchStart={() => safePrefetch(loadHintModal)}
             className="flex items-center justify-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-amber-300 transition-colors min-h-[40px] min-w-[40px]"
             title="Buka Petunjuk Misi"
           >
@@ -1853,7 +2183,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 onOpenGoogleSync();
               }}
-              onMouseEnter={() => void loadGoogleCloudSyncModal()}
+              onMouseEnter={() => safePrefetch(loadGoogleCloudSyncModal)}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-all min-h-[36px] ${
                 progress.userProfile
                   ? 'bg-slate-800/90 border-emerald-500/40 text-emerald-300 hover:border-emerald-400'
@@ -1878,7 +2208,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 onOpenLeaderboard();
               }}
-              onMouseEnter={() => void loadLeaderboardModal()}
+              onMouseEnter={() => safePrefetch(loadLeaderboardModal)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-amber-500/40 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors min-h-[36px]"
               title="Papan Peringkat Odibot (Firebase)"
             >
@@ -1891,7 +2221,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 onOpenSkinSelector();
               }}
-              onMouseEnter={() => void loadSkinSelectorModal()}
+              onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-pink-300 hover:text-pink-200 transition-colors min-h-[36px]"
               title="Bengkel Kostum Robot Odibot"
             >
@@ -1904,7 +2234,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 onOpenGuide();
               }}
-              onMouseEnter={() => void loadGuideModal()}
+              onMouseEnter={() => safePrefetch(loadGuideModal)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-300 hover:text-cyan-200 transition-colors min-h-[36px]"
               title="Panduan Menggunakan Odibot"
             >
@@ -1917,7 +2247,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 setInteractiveTutorialContext('MISSION');
               }}
-              onMouseEnter={() => void loadInteractiveCodingTutorialModal()}
+              onMouseEnter={() => safePrefetch(loadInteractiveCodingTutorialModal)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors min-h-[36px]"
               title="Tutorial Koding Interaktif (Blok & Loop)"
             >
@@ -1930,7 +2260,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 onOpenConceptModal();
               }}
-              onMouseEnter={() => void loadConceptModal()}
+              onMouseEnter={() => safePrefetch(loadConceptModal)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-500/40 rounded-xl text-xs font-bold text-amber-300 hover:text-amber-200 transition-all shadow-sm min-h-[36px]"
               title="Buka Pusat Teori Dasar Koding &amp; KA"
             >
@@ -1943,7 +2273,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 sounds.playClick();
                 setShowSandbox(true);
               }}
-              onMouseEnter={() => void loadSandboxEditor()}
+              onMouseEnter={() => safePrefetch(loadSandboxEditor)}
               className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-medium text-purple-300 hover:text-purple-200 transition-colors flex items-center gap-1.5 min-h-[36px]"
               title="Studio Kreatif Sandbox"
             >
@@ -1951,13 +2281,44 @@ export const GameSession: React.FC<GameSessionProps> = ({
               <span>Sandbox</span>
             </button>
 
+            {onOpenQuiz && (
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  const zQuiz = getQuizForZone(currentLevel.zoneId);
+                  onOpenQuiz(zQuiz?.id);
+                }}
+                onMouseEnter={() => safePrefetch(loadConceptQuizModal)}
+                className="px-2.5 py-1.5 bg-teal-950/80 hover:bg-teal-900 border border-teal-500/40 rounded-xl text-xs font-semibold text-teal-200 hover:text-white transition-colors flex items-center gap-1.5 min-h-[36px]"
+                title="Kuis Konsep Formatif per Sektor"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 text-teal-400" />
+                <span>Kuis</span>
+              </button>
+            )}
+
+            {onOpenAiLab && (
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenAiLab();
+                }}
+                onMouseEnter={() => safePrefetch(loadAiLabModal)}
+                className="px-2.5 py-1.5 bg-fuchsia-950/80 hover:bg-fuchsia-900 border border-fuchsia-500/40 rounded-xl text-xs font-semibold text-fuchsia-200 hover:text-white transition-colors flex items-center gap-1.5 min-h-[36px]"
+                title="Lab Mini Kecerdasan Artifisial (BFS/A* & Classifier)"
+              >
+                <Brain className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span>Lab KA</span>
+              </button>
+            )}
+
             {onOpenCurriculum && (
               <button
                 onClick={() => {
                   sounds.playClick();
                   onOpenCurriculum();
                 }}
-                onMouseEnter={() => void loadCurriculumModal()}
+                onMouseEnter={() => safePrefetch(loadCurriculumModal)}
                 className="px-2.5 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/40 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white transition-colors flex items-center gap-1.5 min-h-[36px]"
                 title="CP & ATP Koding (Kurikulum Merdeka) & Mode Guru"
               >
@@ -1972,7 +2333,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   sounds.playClick();
                   onOpenSettings();
                 }}
-                onMouseEnter={() => void loadSettingsModal()}
+                onMouseEnter={() => safePrefetch(loadSettingsModal)}
                 className="p-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-300 hover:text-white transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
                 title="Pengaturan Audio, BGM & Aksesibilitas"
               >
@@ -2090,6 +2451,35 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   <span>Studio Kreatif Sandbox</span>
                 </button>
 
+                {onOpenQuiz && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowMobileMoreMenu(false);
+                      const zQuiz = getQuizForZone(currentLevel.zoneId);
+                      onOpenQuiz(zQuiz?.id);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-teal-300 transition-colors text-left"
+                  >
+                    <ClipboardCheck className="w-4 h-4 text-teal-400" />
+                    <span>Kuis Konsep Formatif</span>
+                  </button>
+                )}
+
+                {onOpenAiLab && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowMobileMoreMenu(false);
+                      onOpenAiLab();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-fuchsia-300 transition-colors text-left"
+                  >
+                    <Brain className="w-4 h-4 text-fuchsia-400" />
+                    <span>Lab Mini KA (BFS &amp; A*)</span>
+                  </button>
+                )}
+
                 {onOpenCurriculum && (
                   <button
                     onClick={() => {
@@ -2147,6 +2537,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
         }
         onLoadStarterCode={starterCodeHandler}
         isSimulating={isSimulating}
+        ttsEnabled={ttsEnabled}
       />
 
       {/* Error Banner */}
@@ -2357,6 +2748,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
               autoRunCountdown={autoRunCountdown}
               autoRunEnabled={autoRunEnabled}
               isPaused={isCanvasPaused}
+              colorblindMode={colorblindMode}
             />
 
             {isVictory && !showVictoryModal && (
@@ -2390,28 +2782,53 @@ export const GameSession: React.FC<GameSessionProps> = ({
               <span className="hidden sm:inline">Reset Posisi</span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
-                onClick={handleStepOnce}
-                disabled={isVictory}
-                className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
-                title="Jalankan 1 Langkah Saja (Debug Step)"
+                onClick={handleStepBack}
+                disabled={isVictory || currentStepIdxState <= 0}
+                className="flex items-center gap-1 px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
+                title="Mundur 1 Langkah (,)"
               >
-                <StepForward className="w-4 h-4" />
-                <span>Langkah Demi Langkah</span>
+                <StepBack className="w-4 h-4" />
+                <span className="hidden xl:inline">Mundur</span>
               </button>
 
               <button
-                onClick={handleRunCode}
-                className={`flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold font-display shadow-lg transition-all ${
-                  isSimulating
-                    ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30'
-                    : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-cyan-500/25 transform hover:-translate-y-0.5 active:translate-y-0'
-                }`}
+                onClick={handleStepOnce}
+                disabled={isVictory}
+                className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40"
+                title="Jalankan 1 Langkah Saja (.)"
               >
-                <Play className={`w-4 h-4 fill-current ${isSimulating ? 'animate-pulse' : ''}`} />
-                <span>{isSimulating ? 'Hentikan' : 'Jalankan Program (Space)'}</span>
+                <StepForward className="w-4 h-4" />
+                <span>1 Langkah</span>
               </button>
+
+              {pausedAtBreakpoint ? (
+                <button
+                  onClick={handleResumeFromBreakpoint}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold font-display shadow-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 transition-all"
+                  title="Lanjutkan eksekusi melewati Breakpoint"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  <span>Lanjutkan</span>
+                </button>
+              ) : (
+                <button
+                  onClick={handleRunCode}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold font-display shadow-lg transition-all ${
+                    isSimulating
+                      ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30'
+                      : 'bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-cyan-500/25 transform hover:-translate-y-0.5 active:translate-y-0'
+                  }`}
+                >
+                  {isSimulating ? (
+                    <Pause className="w-4 h-4 fill-current animate-pulse" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-current" />
+                  )}
+                  <span>{isSimulating ? 'Hentikan' : 'Jalankan (Space)'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2457,6 +2874,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
             onRedo={handleRedo}
             onApplyPythonProgram={handleApplyPythonProgram}
             onRunPythonProgram={handleRunPythonProgram}
+            breakpoints={breakpoints}
+            onToggleBreakpoint={handleToggleBreakpoint}
+            pausedBreakpointBlockId={pausedBreakpointBlockId}
           />
         </div>
       </div>
@@ -2464,38 +2884,56 @@ export const GameSession: React.FC<GameSessionProps> = ({
       {/* Unified Mobile Thumb-Zone Bottom Dock */}
       <div
         ref={walkthroughMobileDockRef}
-        className="md:hidden px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-slate-900/95 border-t border-slate-800 flex items-center gap-2 shrink-0"
+        className="md:hidden px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-slate-900/95 border-t border-slate-800 flex items-center gap-1.5 shrink-0"
       >
         <button
           onClick={resetLevelState}
-          className="min-h-[44px] min-w-[44px] px-3 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all shrink-0"
+          className="min-h-[44px] min-w-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all shrink-0"
           title="Reset Posisi Robot"
         >
           <RotateCcw className="w-4 h-4" />
-          <span className="hidden min-[380px]:inline">Reset</span>
+        </button>
+
+        <button
+          onClick={handleStepBack}
+          disabled={isVictory || currentStepIdxState <= 0}
+          className="min-h-[44px] min-w-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-amber-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
+          title="Mundur 1 Langkah"
+        >
+          <StepBack className="w-4 h-4" />
         </button>
 
         <button
           onClick={handleStepOnce}
           disabled={isVictory}
-          className="min-h-[44px] px-3 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 shrink-0"
+          className="min-h-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all disabled:opacity-40 shrink-0"
           title="Jalankan 1 Langkah"
         >
           <StepForward className="w-4 h-4" />
-          <span>1 Langkah</span>
+          <span className="hidden min-[380px]:inline">1 Langkah</span>
         </button>
 
-        <button
-          onClick={handleRunCode}
-          className={`flex-1 min-h-[44px] px-4 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all ${
-            isSimulating
-              ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/25'
-              : 'bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 shadow-cyan-500/25'
-          }`}
-        >
-          <Play className={`w-4 h-4 fill-current ${isSimulating ? 'animate-pulse' : ''}`} />
-          <span>{isSimulating ? 'HENTIKAN' : 'JALANKAN'}</span>
-        </button>
+        {pausedAtBreakpoint ? (
+          <button
+            onClick={handleResumeFromBreakpoint}
+            className="flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 shadow-lg active:scale-[0.98] transition-all bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>LANJUTKAN</span>
+          </button>
+        ) : (
+          <button
+            onClick={handleRunCode}
+            className={`flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 shadow-lg active:scale-[0.98] transition-all ${
+              isSimulating
+                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-amber-500/25'
+                : 'bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 shadow-cyan-500/25'
+            }`}
+          >
+            <Play className={`w-4 h-4 fill-current ${isSimulating ? 'animate-pulse' : ''}`} />
+            <span>{isSimulating ? 'HENTIKAN' : 'JALANKAN'}</span>
+          </button>
+        )}
       </div>
 
       {/* Subtle Developer Attribution Bar */}
@@ -2539,6 +2977,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
             progress={progress}
             onSelectLevel={(lvl) => loadLevel(lvl)}
             onStartDailyChallenge={() => loadLevel(generateDailyChallengeLevel())}
+            onOpenZoneQuiz={(quizId) => {
+              setShowLevelSelect(false);
+              onOpenQuiz?.(quizId);
+            }}
             onClose={() => setShowLevelSelect(false)}
           />
         )}
@@ -2552,12 +2994,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
         {showSandbox && (
           <SandboxEditor
+            userProgress={progress}
+            colorblindMode={colorblindMode}
             onPlayCustomLevel={(lvl) => {
               setShowSandbox(false);
               loadLevel(lvl);
             }}
             onOpenTutorial={() => {
-              void loadInteractiveCodingTutorialModal();
+              safePrefetch(loadInteractiveCodingTutorialModal);
               setInteractiveTutorialContext('SANDBOX');
             }}
             onClose={() => setShowSandbox(false)}
