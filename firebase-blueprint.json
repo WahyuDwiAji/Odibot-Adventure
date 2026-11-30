@@ -362,6 +362,158 @@
         }
       },
       "required": ["uid", "createdAt"]
+    },
+    "LiveQuizSession": {
+      "title": "LiveQuizSession",
+      "description": "Real-time Kahoot-style live quiz game session hosted by a teacher or presenter and joined via 6-character PIN.",
+      "type": "object",
+      "properties": {
+        "pin": {
+          "type": "string",
+          "description": "6-character live game PIN matching document ID.",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "quizPackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["LOBBY", "QUESTION", "REVEAL", "PODIUM"]
+        },
+        "currentQuestionIndex": {
+          "type": "integer"
+        },
+        "timeLimitSec": {
+          "type": "integer"
+        },
+        "questions": {
+          "type": "array",
+          "description": "Ordered list of live quiz question objects (1 to 20 items)."
+        },
+        "answerCounts": {
+          "type": "array",
+          "description": "4-element integer array [A, B, C, D] for the active question reveal chart."
+        },
+        "leaderboardTop": {
+          "type": "array",
+          "description": "Top 10 ranked participant summary snapshots updated on reveal and podium."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "pin",
+        "hostUid",
+        "hostName",
+        "title",
+        "quizPackId",
+        "status",
+        "currentQuestionIndex",
+        "timeLimitSec",
+        "questions",
+        "answerCounts",
+        "leaderboardTop",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveQuizParticipant": {
+      "title": "LiveQuizParticipant",
+      "description": "Real-time player state and cumulative Kahoot score inside a live quiz session.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "skinId": {
+          "type": "string",
+          "enum": ["CYAN", "NEON_VOLT", "CYBER_PINK", "EMERALD", "GOLDEN"]
+        },
+        "score": {
+          "type": "integer"
+        },
+        "streak": {
+          "type": "integer"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "lastAnsweredIndex": {
+          "type": "integer"
+        },
+        "lastAnswerChoice": {
+          "type": "integer"
+        },
+        "lastPointsEarned": {
+          "type": "integer"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "pin",
+        "hostUid",
+        "displayName",
+        "skinId",
+        "score",
+        "streak",
+        "correctCount",
+        "lastAnsweredIndex",
+        "lastAnswerChoice",
+        "lastPointsEarned",
+        "joinedAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -400,6 +552,18 @@
         "$ref": "#/entities/CommunityLevelLike"
       },
       "description": "Per-user atomic like markers for community levels."
+    },
+    "/live_quiz_sessions/{pin}": {
+      "schema": {
+        "$ref": "#/entities/LiveQuizSession"
+      },
+      "description": "Host-controlled real-time Kahoot-style live quiz rooms."
+    },
+    "/live_quiz_sessions/{pin}/participants/{participantUid}": {
+      "schema": {
+        "$ref": "#/entities/LiveQuizParticipant"
+      },
+      "description": "Live quiz player answers, streaks, and scores scoped per session PIN."
     }
   }
 }

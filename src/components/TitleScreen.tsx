@@ -15,6 +15,7 @@ import {
   loadGuideModal,
   loadLeaderboardModal,
   loadLevelSelectModal,
+  loadLiveQuizModal,
   loadSandboxEditor,
   loadSettingsModal,
   loadSkinSelectorModal,
@@ -41,6 +42,7 @@ import {
   Flame,
   Brain,
   ClipboardCheck,
+  Radio,
 } from 'lucide-react';
 
 interface TitleScreenProps {
@@ -54,6 +56,7 @@ interface TitleScreenProps {
   onOpenSettings?: () => void;
   onOpenAiLab?: () => void;
   onOpenQuiz?: () => void;
+  onOpenLiveQuiz?: () => void;
   onOpenGuide?: () => void;
   onOpenGoogleLogin?: () => void;
   onOpenLeaderboard?: () => void;
@@ -88,6 +91,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onOpenSettings,
   onOpenAiLab,
   onOpenQuiz,
+  onOpenLiveQuiz,
   onOpenGuide,
   onOpenGoogleLogin,
   onOpenLeaderboard,
@@ -125,7 +129,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
       className="relative w-full min-h-[100dvh] md:h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto md:overflow-hidden select-none transition-colors duration-700"
       style={{ backgroundColor: bgTheme.baseBg }}
     >
-      {/* Dynamic progression ambient cosmic glows */}
+      {/* Dynamic progression ambient cosmic glows + green Matrix underglow */}
       <div
         className="absolute inset-0 pointer-events-none transition-all duration-700"
         style={{
@@ -135,18 +139,27 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
       <div
         className="absolute inset-0 pointer-events-none transition-all duration-700"
         style={{
-          backgroundImage: `radial-gradient(ellipse 60% 50% at 80% 90%, ${bgTheme.bottomGlowColor}, transparent)`,
+          backgroundImage: `radial-gradient(ellipse 75% 55% at 50% 105%, rgba(16, 185, 129, 0.16), ${bgTheme.bottomGlowColor} 55%, transparent)`,
         }}
       />
 
       {/* Decorative stars */}
-      <div className="absolute inset-0 opacity-40 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] pointer-events-none" />
+      <div className="absolute inset-0 opacity-35 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] pointer-events-none" />
 
-      {/* Animated progression coding wallpaper (circuits, shooting stars, code streams) */}
+      {/* Animated Matrix green rain & progression coding wallpaper */}
       <TitleCodingWallpaper theme={bgTheme} />
 
+      {/* Soft central readability scrim so hero text & buttons stay razor sharp */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage:
+            'radial-gradient(ellipse 58% 48% at 50% 48%, rgba(2, 6, 23, 0.56) 0%, rgba(2, 6, 23, 0.2) 65%, transparent 100%)',
+        }}
+      />
+
       {/* Top Bar Status & Audio Toggle */}
-      <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800/80 shrink-0">
+      <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-emerald-500/20 bg-slate-950/55 backdrop-blur-[2px] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -465,6 +478,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             >
               <ClipboardCheck className="w-4 h-4 text-teal-400 shrink-0" />
               <span>{isEn ? 'Concept Quiz' : 'Kuis Konsep'}</span>
+            </button>
+          )}
+
+          {onOpenLiveQuiz && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenLiveQuiz();
+              }}
+              onMouseEnter={() => safePrefetch(loadLiveQuizModal)}
+              onTouchStart={() => safePrefetch(loadLiveQuizModal)}
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-rose-950/75 hover:bg-rose-900/85 text-rose-200 border border-rose-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              title="Arena Kuis Live Serentak dengan PIN"
+            >
+              <Radio className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{isEn ? 'Live Quiz Arena' : 'Kuis Live'}</span>
             </button>
           )}
         </div>

@@ -52,6 +52,7 @@ interface CurriculumModalProps {
   onStartLevelId: (levelId: string) => void;
   onUpdateProgress?: (next: UserProgress) => void;
   onOpenQuiz?: (quizId?: string) => void;
+  onOpenLiveQuiz?: () => void;
   onOpenAiLab?: () => void;
   onClose: () => void;
 }
@@ -83,6 +84,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   onStartLevelId,
   onUpdateProgress,
   onOpenQuiz,
+  onOpenLiveQuiz,
   onOpenAiLab,
   onClose,
 }) => {
@@ -759,11 +761,27 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                         Ruang Kelas Live (Firebase Real-Time)
                       </h3>
                     </div>
-                    {!progress.userProfile && (
-                      <span className="text-[11px] text-amber-300">
-                        Masuk akun Google untuk fitur Live
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {onOpenLiveQuiz && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sounds.playClick();
+                            onClose();
+                            onOpenLiveQuiz();
+                          }}
+                          className="min-h-[32px] px-3 py-1 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-xs flex items-center gap-1.5"
+                        >
+                          <Radio className="w-3.5 h-3.5" />
+                          <span>Arena Kuis Live</span>
+                        </button>
+                      )}
+                      {!progress.userProfile && (
+                        <span className="text-[11px] text-amber-300">
+                          Masuk akun Google untuk fitur Live
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {liveNotice && (

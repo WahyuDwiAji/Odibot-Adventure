@@ -14,6 +14,7 @@ import {
   loadGoogleCloudSyncModal,
   loadGuideModal,
   loadLeaderboardModal,
+  loadLiveQuizModal,
   loadSettingsModal,
   loadSkinSelectorModal,
 } from './utils/preload';
@@ -41,6 +42,7 @@ const LeaderboardModal = lazy(loadLeaderboardModal);
 const SettingsModal = lazy(loadSettingsModal);
 const AiLabModal = lazy(loadAiLabModal);
 const ConceptQuizModal = lazy(loadConceptQuizModal);
+const LiveQuizModal = lazy(loadLiveQuizModal);
 
 type GameScreen = 'TITLE' | 'PLAYING';
 
@@ -123,6 +125,7 @@ export default function App() {
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
   const [showAiLabModal, setShowAiLabModal] = useState(false);
   const [showConceptQuizModal, setShowConceptQuizModal] = useState(false);
+  const [showLiveQuizModal, setShowLiveQuizModal] = useState(false);
   const [activeQuizId, setActiveQuizId] = useState<string | undefined>(undefined);
   const [activeConceptTopic, setActiveConceptTopic] = useState<string | undefined>(undefined);
   const [isMuted, setIsMuted] = useState(() => sounds.getMuted());
@@ -252,6 +255,10 @@ export default function App() {
     setShowConceptQuizModal(true);
   }, []);
 
+  const handleOpenLiveQuiz = useCallback(() => {
+    setShowLiveQuizModal(true);
+  }, []);
+
   const handleUpdateProgress = useCallback((nextProgress: UserProgress) => {
     setProgress(nextProgress);
     try {
@@ -331,7 +338,8 @@ export default function App() {
     showGuideModal ||
     showLeaderboardModal ||
     showAiLabModal ||
-    showConceptQuizModal;
+    showConceptQuizModal ||
+    showLiveQuizModal;
 
   // Global delegated gentle hover & click audio for all TitleScreen & in-game menu buttons
   useEffect(() => {
@@ -394,7 +402,8 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.code === 'Escape') {
-        if (showConceptQuizModal) setShowConceptQuizModal(false);
+        if (showLiveQuizModal) setShowLiveQuizModal(false);
+        else if (showConceptQuizModal) setShowConceptQuizModal(false);
         else if (showAiLabModal) setShowAiLabModal(false);
         else if (showSettingsModal) setShowSettingsModal(false);
         else if (showCurriculumModal) setShowCurriculumModal(false);
@@ -419,6 +428,7 @@ export default function App() {
     screen,
     externalModalOpen,
     launchGame,
+    showLiveQuizModal,
     showConceptQuizModal,
     showAiLabModal,
     showSettingsModal,
@@ -444,6 +454,7 @@ export default function App() {
           onOpenSettings={handleOpenSettings}
           onOpenAiLab={handleOpenAiLab}
           onOpenQuiz={() => handleOpenQuiz()}
+          onOpenLiveQuiz={handleOpenLiveQuiz}
           onOpenGuide={handleOpenGuide}
           onOpenGoogleLogin={handleOpenGoogleLogin}
           onOpenLeaderboard={handleOpenLeaderboard}
@@ -506,6 +517,7 @@ export default function App() {
             onStartLevelId={handleStartLevelById}
             onUpdateProgress={handleUpdateProgress}
             onOpenQuiz={handleOpenQuiz}
+            onOpenLiveQuiz={handleOpenLiveQuiz}
             onOpenAiLab={handleOpenAiLab}
             onClose={() => setShowCurriculumModal(false)}
           />
@@ -525,6 +537,15 @@ export default function App() {
             ttsEnabled={appSettings.ttsEnabled}
             onSaveQuizScore={handleSaveQuizScore}
             onClose={() => setShowConceptQuizModal(false)}
+          />
+        )}
+
+        {showLiveQuizModal && (
+          <LiveQuizModal
+            progress={progress}
+            ttsEnabled={appSettings.ttsEnabled}
+            onUpdateProgress={handleUpdateProgress}
+            onClose={() => setShowLiveQuizModal(false)}
           />
         )}
 

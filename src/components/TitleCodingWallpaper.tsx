@@ -1,6 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import { TitleBackgroundTheme } from '../utils/titleThemes';
 
+const MATRIX_GLYPHS =
+  '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン{}[]<>=+-*/#%';
+
+interface MatrixRainColumn {
+  x: number;
+  y: number;
+  speed: number;
+  trailLength: number;
+  cellSize: number;
+  alpha: number;
+  chars: string[];
+  mutateTimer: number;
+  mutateInterval: number;
+}
+
 interface CodeStreamColumn {
   x: number;
   y: number;
@@ -48,6 +63,9 @@ interface TitleCodingWallpaperProps {
   theme: TitleBackgroundTheme;
 }
 
+const randomMatrixGlyph = (): string =>
+  MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+
 export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.memo(({ theme }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const themeRef = useRef(theme);
@@ -59,13 +77,15 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isReducedMotionActive = () =>
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) ||
+      document.documentElement.classList.contains('odibot-reduced-motion');
 
     let width = 0;
     let height = 0;
     let dpr = 1;
+    let matrixColumns: MatrixRainColumn[] = [];
     let columns: CodeStreamColumn[] = [];
     let circuits: CircuitTrace[] = [];
     let shootingStars: ShootingStar[] = [];
@@ -79,19 +99,45 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
     const buildScenes = (w: number, h: number) => {
       const t = themeRef.current;
 
-      // 1. Coding stream columns
-      const colSpacing = w < 640 ? 96 : 112;
-      const count = Math.max(4, Math.floor(w / colSpacing));
+      // 0. Classic Green Matrix Digital Rain columns
+      const cellSize = w < 640 ? 15 : 16;
+      const matrixSpacing = w < 640 ? 20 : 22;
+      const matrixCount = Math.max(14, Math.floor(w / matrixSpacing));
+      const nextMatrix: MatrixRainColumn[] = [];
+
+      for (let i = 0; i < matrixCount; i++) {
+        const trailLength = 10 + (i % 9) + Math.floor(Math.random() * 5);
+        const chars: string[] = [];
+        for (let c = 0; c < trailLength; c++) {
+          chars.push(randomMatrixGlyph());
+        }
+        nextMatrix.push({
+          x: i * matrixSpacing + matrixSpacing * 0.5,
+          y: Math.random() * (h + trailLength * cellSize) - trailLength * cellSize * 0.35,
+          speed: 78 + (i % 5) * 26 + Math.random() * 54,
+          trailLength,
+          cellSize,
+          alpha: i % 3 === 0 ? 0.78 : i % 2 === 0 ? 0.62 : 0.46,
+          chars,
+          mutateTimer: Math.random() * 0.2,
+          mutateInterval: 0.08 + (i % 4) * 0.035,
+        });
+      }
+      matrixColumns = nextMatrix;
+
+      // 1. Coding stream columns (subtle syntax hints)
+      const colSpacing = w < 640 ? 116 : 138;
+      const count = Math.max(3, Math.floor(w / colSpacing));
       const nextCols: CodeStreamColumn[] = [];
       for (let i = 0; i < count; i++) {
-        const x = (i + 0.35) * colSpacing + ((i % 3) - 1) * 14;
+        const x = (i + 0.45) * colSpacing + ((i % 3) - 1) * 14;
         nextCols.push({
           x,
           y: ((i * 137) % Math.max(240, h)) - 120,
           speed: 22 + (i % 4) * 9 + (t.tier - 1) * 2.5,
           tokenIndex: (i * 3) % t.codingTokens.length,
           color: t.streamColors[i % t.streamColors.length],
-          alpha: i % 2 === 0 ? 0.22 : 0.14,
+          alpha: i % 2 === 0 ? 0.16 : 0.11,
           stepGap: 28,
         });
       }
@@ -213,13 +259,82 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
+      // 0. Classic Green Matrix Digital Rain (primary ambient backdrop)
+      ctx.font = `700 ${width < 640 ? 12 : 13}px "JetBrains Mono", monospace`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'center';
+
+      for (let i = 0; i < matrixColumns.length; i++) {
+        const col = matrixColumns[i];
+        if (dt > 0) {
+          col.y += col.speed * dt;
+          col.mutateTimer += dt;
+          if (col.mutateTimer >= col.mutateInterval) {
+            col.mutateTimer = 0;
+            // Lead glyph morphs rapidly; 1 random tail glyph shimmers
+            col.chars[0] = randomMatrixGlyph();
+            if (col.trailLength > 2) {
+              const randIdx = 1 + Math.floor(Math.random() * (col.trailLength - 1));
+              col.chars[randIdx] = randomMatrixGlyph();
+            }
+          }
+          const maxSpan = col.trailLength * col.cellSize;
+          if (col.y - maxSpan > height + 24) {
+            col.y = -col.cellSize * (1 + Math.random() * 6);
+            col.speed = 78 + (i % 5) * 26 + Math.random() * 54;
+          }
+        }
+
+        // Keep center hero super crisp while letting flanks glow Matrix-green
+        const centerNorm = Math.abs(col.x - width / 2) / Math.max(1, width / 2);
+        const readabilityAttenuation = 0.34 + 0.66 * Math.min(1, Math.pow(centerNorm * 1.18, 1.15));
+
+        for (let k = 0; k < col.trailLength; k++) {
+          const glyphY = col.y - k * col.cellSize;
+          if (glyphY < -col.cellSize || glyphY > height + col.cellSize) continue;
+
+          const tailFrac = k / Math.max(1, col.trailLength - 1);
+          const fade = Math.pow(1 - tailFrac, 1.45);
+          const alpha = col.alpha * fade * readabilityAttenuation;
+          if (alpha <= 0.02) continue;
+
+          if (k === 0) {
+            // Soft phosphor green halo behind lead character
+            ctx.globalAlpha = alpha * 0.42;
+            ctx.fillStyle = '#22C55E';
+            ctx.beginPath();
+            ctx.arc(col.x, glyphY + col.cellSize * 0.46, col.cellSize * 0.56, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = Math.min(0.95, alpha * 1.15);
+            ctx.fillStyle = '#DCFCE7';
+          } else if (k === 1) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#86EFAC';
+          } else if (tailFrac < 0.42) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#4ADE80';
+          } else if (tailFrac < 0.72) {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#22C55E';
+          } else {
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = '#15803D';
+          }
+
+          ctx.fillText(col.chars[k], col.x, glyphY);
+        }
+      }
+
+      ctx.textAlign = 'left';
+
       // A. Floating twilight/aurora particles (Tier 2+)
       for (let i = 0; i < auroraOrbs.length; i++) {
         const orb = auroraOrbs[i];
         const pulse = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(timeElapsed * orb.speed + orb.phase));
         const ox = orb.xFrac * width;
         const oy = orb.yFrac * height;
-        ctx.globalAlpha = pulse * 0.55;
+        ctx.globalAlpha = pulse * 0.5;
         ctx.fillStyle = t.streamColors[orb.colorIdx];
         ctx.beginPath();
         ctx.arc(ox, oy, orb.radius, 0, Math.PI * 2);
@@ -267,7 +382,6 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(tailPt.x, tailPt.y);
-        // Include intermediate bend vertices if the pulse spans across a corner
         let acc = 0;
         for (let s = 0; s < trace.lengths.length; s++) {
           acc += trace.lengths[s];
@@ -347,9 +461,8 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
           col.tokenIndex = (col.tokenIndex + 1) % t.codingTokens.length;
         }
 
-        // Soft vertical trace behind code stream
         ctx.strokeStyle = t.streamColors[i % t.streamColors.length];
-        ctx.globalAlpha = col.alpha * 0.22;
+        ctx.globalAlpha = col.alpha * 0.2;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(col.x - 8, Math.max(0, col.y - streamHeight));
@@ -376,7 +489,7 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
 
     const tick = (now: number) => {
       rafId = null;
-      if (document.hidden) return;
+      if (document.hidden || isReducedMotionActive()) return;
 
       if (lastDraw === 0) lastDraw = now;
       const elapsed = (now - lastDraw) / 1000;
@@ -390,7 +503,11 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
     };
 
     const startLoop = () => {
-      if (prefersReduced) {
+      if (isReducedMotionActive()) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
         drawFrame(0);
         return;
       }
@@ -401,19 +518,28 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
     };
 
     resize();
-    bootTimer = window.setTimeout(startLoop, 220);
+    drawFrame(0);
+    bootTimer = window.setTimeout(startLoop, 180);
 
     const onVisibility = () => {
-      if (!document.hidden && !prefersReduced) {
+      if (!document.hidden && !isReducedMotionActive()) {
         startLoop();
       }
     };
+
+    const classObserver = new MutationObserver(() => {
+      startLoop();
+    });
+    classObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
 
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(() => {
         resize();
-        if (prefersReduced) drawFrame(0);
+        if (isReducedMotionActive()) drawFrame(0);
       });
       observer.observe(canvas);
     } else {
@@ -425,6 +551,7 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
       if (bootTimer !== null) window.clearTimeout(bootTimer);
       if (rafId !== null) cancelAnimationFrame(rafId);
       document.removeEventListener('visibilitychange', onVisibility);
+      classObserver.disconnect();
       observer?.disconnect();
       window.removeEventListener('resize', resize);
     };

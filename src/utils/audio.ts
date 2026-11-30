@@ -661,6 +661,27 @@ class SoundSystem {
     });
   }
 
+  public playCountdownBeep(urgent: boolean = false) {
+    this.withCtx((ctx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const now = ctx.currentTime;
+
+      osc.type = urgent ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(urgent ? 980 : 680, now);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(urgent ? 0.14 : 0.08, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+      osc.connect(gain);
+      gain.connect(this.getSfxOut(ctx));
+
+      osc.start(now);
+      osc.stop(now + 0.1);
+    });
+  }
+
   public playError() {
     this.withCtx((ctx) => {
       const osc = ctx.createOscillator();

@@ -274,3 +274,56 @@ export interface LeaderboardEntry {
   updatedAt?: string;
 }
 
+export type LiveQuizStatus = 'LOBBY' | 'QUESTION' | 'REVEAL' | 'PODIUM';
+
+export interface LiveQuizQuestionItem {
+  id: string;
+  prompt: string;
+  codeSnippet?: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface LiveQuizLeaderboardEntry {
+  uid: string;
+  displayName: string;
+  skinId: RobotSkinId;
+  score: number;
+  streak: number;
+  correctCount: number;
+}
+
+export interface LiveQuizSession {
+  pin: string;
+  hostUid: string;
+  hostName: string;
+  title: string;
+  quizPackId: string;
+  status: LiveQuizStatus;
+  currentQuestionIndex: number;
+  timeLimitSec: number;
+  questions: LiveQuizQuestionItem[];
+  answerCounts: number[];
+  leaderboardTop: LiveQuizLeaderboardEntry[];
+  createdAt?: string;
+  updatedAt?: string;
+  updatedAtMs?: number;
+}
+
+export interface LiveQuizParticipant {
+  uid: string;
+  pin: string;
+  hostUid: string;
+  displayName: string;
+  skinId: RobotSkinId;
+  score: number;
+  streak: number;
+  correctCount: number;
+  lastAnsweredIndex: number;
+  lastAnswerChoice: number;
+  lastPointsEarned: number;
+  joinedAt?: string;
+  updatedAt?: string;
+}
+

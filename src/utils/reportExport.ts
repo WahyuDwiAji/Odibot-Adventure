@@ -244,3 +244,47 @@ export function exportFullClassReportCsv(params: {
   const safeCode = (roomCode || 'kelas').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   triggerDownload(`rekap-kelas-${safeCode}.csv`, bom + rows.join('\n'), 'text/csv;charset=utf-8;');
 }
+
+export function exportLiveQuizReportCsv(params: {
+  pin: string;
+  title: string;
+  hostName: string;
+  totalQuestions: number;
+  participants: Array<{
+    displayName: string;
+    score: number;
+    correctCount: number;
+    streak: number;
+  }>;
+}) {
+  const { pin, title, hostName, totalQuestions, participants } = params;
+  const rows: string[] = [
+    ['HASIL KUIS LIVE (ARENA REAL-TIME) - ODIBOT ADVENTURE'].map(escapeCsv).join(','),
+    ['PIN Game', pin].map(escapeCsv).join(','),
+    ['Judul Kuis', title].map(escapeCsv).join(','),
+    ['Host / Guru', hostName].map(escapeCsv).join(','),
+    ['Jumlah Soal', totalQuestions].map(escapeCsv).join(','),
+    ['Tanggal', new Date().toLocaleString('id-ID')].map(escapeCsv).join(','),
+    '',
+    ['Peringkat', 'Nama Peserta', 'Skor Total', 'Jawaban Benar', 'Akurasi (%)', 'Streak Akhir']
+      .map(escapeCsv)
+      .join(','),
+    ...participants.map((p, idx) => {
+      const acc = totalQuestions > 0 ? Math.round((p.correctCount / totalQuestions) * 100) : 0;
+      return [
+        idx + 1,
+        p.displayName,
+        p.score,
+        `${p.correctCount}/${totalQuestions}`,
+        `${acc}%`,
+        p.streak,
+      ]
+        .map(escapeCsv)
+        .join(',');
+    }),
+  ];
+
+  const bom = '\uFEFF';
+  const safePin = (pin || 'quiz').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  triggerDownload(`hasil-kuis-live-${safePin}.csv`, bom + rows.join('\n'), 'text/csv;charset=utf-8;');
+}

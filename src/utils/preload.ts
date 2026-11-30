@@ -83,6 +83,10 @@ export const loadConceptQuizModal = () =>
   retryDynamicImport(() =>
     import('../components/ConceptQuizModal').then((m) => ({ default: m.ConceptQuizModal }))
   );
+export const loadLiveQuizModal = () =>
+  retryDynamicImport(() =>
+    import('../components/LiveQuizModal').then((m) => ({ default: m.LiveQuizModal }))
+  );
 
 let idlePrefetchStarted = false;
 let playingPrefetchStarted = false;

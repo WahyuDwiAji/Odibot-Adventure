@@ -261,6 +261,136 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    // Validation Blueprint: Live Kahoot-Style Quiz Session
+    function isValidLiveQuizSession(data, pin) {
+      return data.keys().hasAll([
+          'pin',
+          'hostUid',
+          'hostName',
+          'title',
+          'quizPackId',
+          'status',
+          'currentQuestionIndex',
+          'timeLimitSec',
+          'questions',
+          'answerCounts',
+          'leaderboardTop',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pin',
+          'hostUid',
+          'hostName',
+          'title',
+          'quizPackId',
+          'status',
+          'currentQuestionIndex',
+          'timeLimitSec',
+          'questions',
+          'answerCounts',
+          'leaderboardTop',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.pin)
+        && data.pin == pin
+        && data.pin.size() >= 4
+        && data.pin.size() <= 12
+        && isValidId(data.hostUid)
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 50
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 100
+        && data.quizPackId is string
+        && data.quizPackId.size() >= 1
+        && data.quizPackId.size() <= 40
+        && data.status in ['LOBBY', 'QUESTION', 'REVEAL', 'PODIUM']
+        && data.currentQuestionIndex is int
+        && data.currentQuestionIndex >= 0
+        && data.currentQuestionIndex < 20
+        && data.timeLimitSec is int
+        && data.timeLimitSec >= 10
+        && data.timeLimitSec <= 60
+        && data.questions is list
+        && data.questions.size() >= 1
+        && data.questions.size() <= 20
+        && data.questions[0] is map
+        && data.answerCounts is list
+        && data.answerCounts.size() == 4
+        && data.answerCounts[0] is int
+        && data.answerCounts[0] >= 0
+        && data.leaderboardTop is list
+        && data.leaderboardTop.size() <= 10
+        && (data.leaderboardTop.size() == 0 || data.leaderboardTop[0] is map)
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: Live Quiz Participant
+    function isValidLiveQuizParticipant(data, pin, participantUid) {
+      return data.keys().hasAll([
+          'uid',
+          'pin',
+          'hostUid',
+          'displayName',
+          'skinId',
+          'score',
+          'streak',
+          'correctCount',
+          'lastAnsweredIndex',
+          'lastAnswerChoice',
+          'lastPointsEarned',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'pin',
+          'hostUid',
+          'displayName',
+          'skinId',
+          'score',
+          'streak',
+          'correctCount',
+          'lastAnsweredIndex',
+          'lastAnswerChoice',
+          'lastPointsEarned',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == participantUid
+        && data.uid == request.auth.uid
+        && isValidId(data.pin)
+        && data.pin == pin
+        && isValidId(data.hostUid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 30
+        && isValidSkin(data.skinId)
+        && data.score is int
+        && data.score >= 0
+        && data.score <= 50000
+        && data.streak is int
+        && data.streak >= 0
+        && data.streak <= 20
+        && data.correctCount is int
+        && data.correctCount >= 0
+        && data.correctCount <= 20
+        && data.lastAnsweredIndex is int
+        && data.lastAnsweredIndex >= -1
+        && data.lastAnsweredIndex < 20
+        && data.lastAnswerChoice is int
+        && data.lastAnswerChoice >= -1
+        && data.lastAnswerChoice <= 3
+        && data.lastPointsEarned is int
+        && data.lastPointsEarned >= 0
+        && data.lastPointsEarned <= 1500
+        && data.updatedAt == request.time;
+    }
+
     // Validation Blueprint: Community Sandbox Level
     function isValidCommunityLevel(data, levelId) {
       return data.keys().hasAll([
@@ -427,10 +557,10 @@ service cloud.firestore {
         allow create: if isVerifiedOwner(studentUid)
           && isValidId(roomCode)
           && isValidId(studentUid)
+          && isValidClassroomStudent(incoming(), roomCode, studentUid)
           && exists(/databases/$(database)/documents/classrooms/$(roomCode))
           && get(/databases/$(database)/documents/classrooms/$(roomCode)).data.status == 'ACTIVE'
-          && incoming().teacherUid == get(/databases/$(database)/documents/classrooms/$(roomCode)).data.teacherUid
-          && isValidClassroomStudent(incoming(), roomCode, studentUid);
+          && incoming().teacherUid == get(/databases/$(database)/documents/classrooms/$(roomCode)).data.teacherUid;
         allow update: if isVerifiedOwner(studentUid)
           && isValidId(roomCode)
           && isValidId(studentUid)
@@ -536,6 +666,104 @@ service cloud.firestore {
           && isValidId(levelId)
           && getAfter(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount
             == get(/databases/$(database)/documents/community_levels/$(levelId)).data.likesCount - 1;
+      }
+    }
+
+    // Live Kahoot-Style Quiz Arena Sessions (Host controls state; verified players join via PIN)
+    match /live_quiz_sessions/{pin} {
+      allow get: if isSignedIn() && isValidId(pin);
+      allow list: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(pin)
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'LOBBY'
+        && incoming().currentQuestionIndex == 0
+        && incoming().createdAt == request.time
+        && isValidLiveQuizSession(incoming(), pin);
+      allow update: if isVerifiedUser()
+        && isValidId(pin)
+        && isValidLiveQuizSession(incoming(), pin)
+        && existing().hostUid == request.auth.uid
+        && existing().status != 'PODIUM'
+        && incoming().pin == existing().pin
+        && incoming().hostUid == existing().hostUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().questions == existing().questions
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status',
+          'currentQuestionIndex',
+          'answerCounts',
+          'leaderboardTop',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser()
+        && isValidId(pin)
+        && existing().hostUid == request.auth.uid;
+
+      match /participants/{participantUid} {
+        allow get: if isSignedIn()
+          && isValidId(pin)
+          && isValidId(participantUid)
+          && (request.auth.uid == participantUid || resource.data.hostUid == request.auth.uid);
+        allow list: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+        allow create: if isVerifiedOwner(participantUid)
+          && isValidId(pin)
+          && isValidId(participantUid)
+          && incoming().score == 0
+          && incoming().streak == 0
+          && incoming().correctCount == 0
+          && incoming().lastAnsweredIndex == -1
+          && incoming().lastAnswerChoice == -1
+          && incoming().lastPointsEarned == 0
+          && incoming().joinedAt == request.time
+          && isValidLiveQuizParticipant(incoming(), pin, participantUid)
+          && exists(/databases/$(database)/documents/live_quiz_sessions/$(pin))
+          && get(/databases/$(database)/documents/live_quiz_sessions/$(pin)).data.status != 'PODIUM'
+          && incoming().hostUid == get(/databases/$(database)/documents/live_quiz_sessions/$(pin)).data.hostUid;
+        allow update: if isVerifiedOwner(participantUid)
+          && isValidId(pin)
+          && isValidId(participantUid)
+          && isValidLiveQuizParticipant(incoming(), pin, participantUid)
+          && incoming().uid == existing().uid
+          && incoming().pin == existing().pin
+          && incoming().hostUid == existing().hostUid
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().score >= existing().score
+          && incoming().score <= existing().score + 1500
+          && incoming().correctCount >= existing().correctCount
+          && incoming().correctCount <= existing().correctCount + 1
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'skinId',
+            'score',
+            'streak',
+            'correctCount',
+            'lastAnsweredIndex',
+            'lastAnswerChoice',
+            'lastPointsEarned',
+            'updatedAt'
+          ])
+          && (
+            (
+              incoming().lastAnsweredIndex == -1
+              && existing().lastAnsweredIndex == -1
+              && incoming().score == 0
+              && incoming().correctCount == 0
+              && incoming().streak == 0
+              && incoming().lastAnswerChoice == -1
+              && incoming().lastPointsEarned == 0
+            )
+            ||
+            (
+              incoming().lastAnsweredIndex > existing().lastAnsweredIndex
+              && get(/databases/$(database)/documents/live_quiz_sessions/$(pin)).data.status == 'QUESTION'
+              && incoming().lastAnsweredIndex == get(/databases/$(database)/documents/live_quiz_sessions/$(pin)).data.currentQuestionIndex
+            )
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(pin)
+          && isValidId(participantUid)
+          && (request.auth.uid == participantUid || existing().hostUid == request.auth.uid);
       }
     }
   }
