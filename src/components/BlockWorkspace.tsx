@@ -7,6 +7,8 @@ import {
 } from '../utils/codeConverter';
 import { parsePythonToBlocks } from '../utils/pythonParser';
 import { sounds } from '../utils/audio';
+import { UiLanguage } from '../utils/settings';
+import { getCommandLabels, getUiText } from '../utils/i18n';
 import { CommandBlockIcon, OdibotModeIcon } from './OdibotIcons';
 import {
   Trash2,
@@ -59,6 +61,7 @@ interface BlockWorkspaceProps {
   errorBlockId?: string | null;
   errorBlockScope?: 'MAIN' | 'F1' | 'F2' | null;
   focusBlockNonce?: number;
+  uiLanguage?: UiLanguage;
 }
 
 type PaletteCategory = 'ALL' | 'MOTION' | 'VARIABLE' | 'LOOP' | 'LOGIC' | 'FUNCTION';
@@ -102,7 +105,11 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
   errorBlockId,
   errorBlockScope,
   focusBlockNonce = 0,
+  uiLanguage = 'id',
 }) => {
+  const isEn = uiLanguage === 'en';
+  const uiText = getUiText(uiLanguage);
+  const cmdLabels = useMemo(() => getCommandLabels(uiLanguage), [uiLanguage]);
   const [activeTab, setActiveTab] = useState<'MAIN' | 'F1' | 'F2'>('MAIN');
   const [viewMode, setViewMode] = useState<'BLOCKS' | 'PYTHON'>('BLOCKS');
   const [paletteCategory, setPaletteCategory] = useState<PaletteCategory>('ALL');
@@ -1040,14 +1047,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
     const has = (t: CommandType) => level.allowedCommands.includes(t);
 
     if (has('MOVE_FORWARD')) {
+      const t = cmdLabels.MOVE_FORWARD;
       items.push({
         type: 'MOVE_FORWARD',
         category: 'MOTION',
-        label: 'Maju 1 Petak',
-        shortLabel: 'Maju',
-        hint: 'Jalan 1 petak ke depan',
-        title: 'Maju 1 Petak ke Depan',
-        buttonClass: 'bg-blue-600 hover:bg-blue-500 border-blue-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 border-blue-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="MOVE_FORWARD" className="w-4 h-4 text-cyan-200" />
@@ -1056,14 +1064,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('TURN_LEFT')) {
+      const t = cmdLabels.TURN_LEFT;
       items.push({
         type: 'TURN_LEFT',
         category: 'MOTION',
-        label: 'Putar Kiri',
-        shortLabel: 'Kiri',
-        hint: 'Hadap kiri 90°',
-        title: 'Putar Kiri 90 Derajat',
-        buttonClass: 'bg-blue-600 hover:bg-blue-500 border-blue-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 border-blue-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="TURN_LEFT" className="w-4 h-4 text-cyan-200" />
@@ -1072,14 +1081,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('TURN_RIGHT')) {
+      const t = cmdLabels.TURN_RIGHT;
       items.push({
         type: 'TURN_RIGHT',
         category: 'MOTION',
-        label: 'Putar Kanan',
-        shortLabel: 'Kanan',
-        hint: 'Hadap kanan 90°',
-        title: 'Putar Kanan 90 Derajat',
-        buttonClass: 'bg-blue-600 hover:bg-blue-500 border-blue-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-blue-500 to-blue-700 hover:from-blue-400 hover:to-blue-600 border-blue-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="TURN_RIGHT" className="w-4 h-4 text-cyan-200" />
@@ -1088,14 +1098,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('JUMP')) {
+      const t = cmdLabels.JUMP;
       items.push({
         type: 'JUMP',
         category: 'MOTION',
-        label: 'Lompat Tebing',
-        shortLabel: 'Lompat',
-        hint: 'Naik/turun tebing ±1m',
-        title: 'Lompat Naik atau Turun Tebing (±1m)',
-        buttonClass: 'bg-indigo-600 hover:bg-indigo-500 border-indigo-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-indigo-500 to-indigo-700 hover:from-indigo-400 hover:to-indigo-600 border-indigo-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="JUMP" className="w-4 h-4 text-indigo-200" />
@@ -1104,14 +1115,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('COLLECT')) {
+      const t = cmdLabels.COLLECT;
       items.push({
         type: 'COLLECT',
         category: 'MOTION',
-        label: 'Ambil Kristal',
-        shortLabel: 'Ambil',
-        hint: 'Kumpulkan kristal di ubin',
-        title: 'Ambil Kristal Energi di ubin ini',
-        buttonClass: 'bg-amber-600 hover:bg-amber-500 border-amber-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 border-amber-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="COLLECT" className="w-4 h-4 text-amber-200" />
@@ -1120,14 +1132,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('TOGGLE_SWITCH')) {
+      const t = cmdLabels.TOGGLE_SWITCH;
       items.push({
         type: 'TOGGLE_SWITCH',
         category: 'MOTION',
-        label: 'Saklar Laser',
-        shortLabel: 'Saklar',
-        hint: 'Buka/tutup gerbang laser',
-        title: 'Nyalakan/Matikan Saklar Laser',
-        buttonClass: 'bg-amber-600 hover:bg-amber-500 border-amber-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-amber-500 to-amber-700 hover:from-amber-400 hover:to-amber-600 border-amber-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="TOGGLE_SWITCH" className="w-4 h-4 text-amber-200" />
@@ -1136,14 +1149,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('REPEAT')) {
+      const t = cmdLabels.REPEAT;
       items.push({
         type: 'REPEAT',
         category: 'LOOP',
-        label: 'Ulangi (Loop)',
-        shortLabel: 'Ulangi',
-        hint: 'Ulangi isi berulang kali',
-        title: 'Ulangi Instruksi Berkali-kali',
-        buttonClass: 'bg-purple-600 hover:bg-purple-500 border-purple-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-purple-500 to-purple-700 hover:from-purple-400 hover:to-purple-600 border-purple-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="REPEAT" className="w-4 h-4 text-purple-200" />
@@ -1152,15 +1166,16 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('WHILE_VAR')) {
+      const t = cmdLabels.WHILE_VAR;
       items.push({
         type: 'WHILE_VAR',
         category: 'LOOP',
         alsoCategories: ['VARIABLE'],
-        label: 'Selama (While)',
-        shortLabel: 'Selama',
-        hint: 'Ulang selama syarat benar',
-        title: 'Perulangan Berdasarkan Kondisi Variabel',
-        buttonClass: 'bg-purple-700 hover:bg-purple-600 border-purple-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-purple-600 to-purple-800 hover:from-purple-500 hover:to-purple-700 border-purple-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="WHILE_VAR" className="w-4 h-4 text-purple-200" />
@@ -1169,14 +1184,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('READ_LIST')) {
+      const t = cmdLabels.READ_LIST;
       items.push({
         type: 'READ_LIST',
         category: 'VARIABLE',
-        label: 'Baca List Rute',
-        shortLabel: 'List',
-        hint: 'Jalankan urutan dari List',
-        title: 'Baca Daftar Rute dari Array List',
-        buttonClass: 'bg-blue-700 hover:bg-blue-600 border-blue-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-blue-600 to-blue-800 hover:from-blue-500 hover:to-blue-700 border-blue-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="READ_LIST" className="w-4 h-4 text-cyan-200" />
@@ -1185,14 +1201,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('SET_VAR')) {
+      const t = cmdLabels.SET_VAR;
       items.push({
         type: 'SET_VAR',
         category: 'VARIABLE',
-        label: 'Atur Variabel',
-        shortLabel: 'Set Var',
-        hint: 'Isi angka awal variabel',
-        title: 'Atur Nilai Variabel',
-        buttonClass: 'bg-teal-600 hover:bg-teal-500 border-teal-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-teal-500 to-teal-700 hover:from-teal-400 hover:to-teal-600 border-teal-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="SET_VAR" className="w-4 h-4 text-teal-200" />
@@ -1201,14 +1218,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('CHANGE_VAR')) {
+      const t = cmdLabels.CHANGE_VAR;
       items.push({
         type: 'CHANGE_VAR',
         category: 'VARIABLE',
-        label: 'Ubah Variabel',
-        shortLabel: 'Ubah Var',
-        hint: 'Tambah/kurangi nilai angka',
-        title: 'Tambah atau Kurangi Nilai Variabel',
-        buttonClass: 'bg-teal-600 hover:bg-teal-500 border-teal-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-teal-500 to-teal-700 hover:from-teal-400 hover:to-teal-600 border-teal-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="CHANGE_VAR" className="w-4 h-4 text-teal-200" />
@@ -1217,15 +1235,16 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('IF_VAR')) {
+      const t = cmdLabels.IF_VAR;
       items.push({
         type: 'IF_VAR',
         category: 'LOGIC',
         alsoCategories: ['VARIABLE'],
-        label: 'Jika Nilai',
-        shortLabel: 'Jika Var',
-        hint: 'Cabang berdasar variabel',
-        title: 'Logika Percabangan Nilai Variabel',
-        buttonClass: 'bg-orange-600 hover:bg-orange-500 border-orange-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-orange-500 to-orange-700 hover:from-orange-400 hover:to-orange-600 border-orange-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="IF_VAR" className="w-4 h-4 text-amber-200" />
@@ -1234,14 +1253,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('IF_COLOR')) {
+      const t = cmdLabels.IF_COLOR;
       items.push({
         type: 'IF_COLOR',
         category: 'LOGIC',
-        label: 'Cek Warna',
-        shortLabel: 'Warna',
-        hint: 'Sensor warna ubin pijakan',
-        title: 'Periksa Warna Ubin di Bawah Odibot',
-        buttonClass: 'bg-orange-600 hover:bg-orange-500 border-orange-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-orange-500 to-orange-700 hover:from-orange-400 hover:to-orange-600 border-orange-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="IF_COLOR" className="w-4 h-4 text-amber-200" />
@@ -1250,14 +1270,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (has('IF_OBSTACLE')) {
+      const t = cmdLabels.IF_OBSTACLE;
       items.push({
         type: 'IF_OBSTACLE',
         category: 'LOGIC',
-        label: 'Jika Halangan',
-        shortLabel: 'Halangan',
-        hint: 'Cek jurang/tebing di depan',
-        title: 'Deteksi Jurang, Tebing, atau Laser di Depan',
-        buttonClass: 'bg-orange-700 hover:bg-orange-600 border-orange-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-orange-600 to-orange-800 hover:from-orange-500 hover:to-orange-700 border-orange-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="IF_OBSTACLE" className="w-4 h-4 text-amber-200" />
@@ -1266,14 +1287,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (level.allowF1) {
+      const t = cmdLabels.CALL_F1;
       items.push({
         type: 'CALL_F1',
         category: 'FUNCTION',
-        label: 'Panggil F1()',
-        shortLabel: 'F1()',
-        hint: 'Jalankan resep tab F1',
-        title: 'Panggil Subrutin Fungsi F1',
-        buttonClass: 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="CALL_F1" className="w-4 h-4 text-emerald-200" />
@@ -1282,14 +1304,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     if (level.allowF2) {
+      const t = cmdLabels.CALL_F2;
       items.push({
         type: 'CALL_F2',
         category: 'FUNCTION',
-        label: 'Panggil F2()',
-        shortLabel: 'F2()',
-        hint: 'Jalankan resep tab F2',
-        title: 'Panggil Subrutin Fungsi F2',
-        buttonClass: 'bg-emerald-700 hover:bg-emerald-600 border-emerald-400/35 text-white',
+        label: t.label,
+        shortLabel: t.shortLabel,
+        hint: t.hint,
+        title: t.hint,
+        buttonClass: 'bg-gradient-to-b from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 border-emerald-400/45 text-white',
         icon: (
           <span className="w-7 h-7 rounded-lg bg-black/25 border border-white/20 flex items-center justify-center shrink-0">
             <CommandBlockIcon type="CALL_F2" className="w-4 h-4 text-emerald-200" />
@@ -1298,7 +1321,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
       });
     }
     return items;
-  }, [level.allowedCommands, level.allowF1, level.allowF2]);
+  }, [level.allowedCommands, level.allowF1, level.allowF2, cmdLabels]);
 
   const showCategoryFilters = availablePaletteItems.length > 8;
 
@@ -1314,16 +1337,18 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
   }, [availablePaletteItems, paletteCategory, showCategoryFilters]);
 
   const availableCategories = useMemo(() => {
-    const cats: { id: PaletteCategory; label: string }[] = [{ id: 'ALL', label: 'Semua' }];
+    const cats: { id: PaletteCategory; label: string }[] = [
+      { id: 'ALL', label: isEn ? 'All' : 'Semua' },
+    ];
     const hasCat = (c: Exclude<PaletteCategory, 'ALL'>) =>
       availablePaletteItems.some((i) => i.category === c || i.alsoCategories?.includes(c));
-    if (hasCat('MOTION')) cats.push({ id: 'MOTION', label: 'Gerak' });
+    if (hasCat('MOTION')) cats.push({ id: 'MOTION', label: isEn ? 'Move' : 'Gerak' });
     if (hasCat('LOOP')) cats.push({ id: 'LOOP', label: 'Loop' });
-    if (hasCat('VARIABLE')) cats.push({ id: 'VARIABLE', label: 'Variabel' });
-    if (hasCat('LOGIC')) cats.push({ id: 'LOGIC', label: 'Logika' });
-    if (hasCat('FUNCTION')) cats.push({ id: 'FUNCTION', label: 'Fungsi' });
+    if (hasCat('VARIABLE')) cats.push({ id: 'VARIABLE', label: isEn ? 'Variables' : 'Variabel' });
+    if (hasCat('LOGIC')) cats.push({ id: 'LOGIC', label: isEn ? 'Logic' : 'Logika' });
+    if (hasCat('FUNCTION')) cats.push({ id: 'FUNCTION', label: isEn ? 'Functions' : 'Fungsi' });
     return cats;
-  }, [availablePaletteItems]);
+  }, [availablePaletteItems, isEn]);
 
   return (
     <div className="game-panel flex flex-col h-full border border-slate-700/80 rounded-xl sm:rounded-2xl overflow-hidden shadow-xl">
@@ -1341,8 +1366,8 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <span className="sm:hidden">Utama</span>
-            <span className="hidden sm:inline">Program Utama</span>
+            <span className="sm:hidden">{isEn ? 'Main' : 'Utama'}</span>
+            <span className="hidden sm:inline">{uiText.mainProgram}</span>
             {mainBlocks.length > 0 && (
               <span className="font-mono text-[10px] opacity-80 tabular-nums">
                 ({mainBlocks.length})
@@ -1411,12 +1436,12 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
               {isSimulating ? (
                 <>
                   <Square className="w-3 h-3 fill-current" />
-                  <span>Hentikan</span>
+                  <span>{uiText.stopBtn}</span>
                 </>
               ) : (
                 <>
                   <Play className="w-3 h-3 fill-current" />
-                  <span>Jalankan</span>
+                  <span>{uiText.runBtn}</span>
                 </>
               )}
             </button>
@@ -1433,10 +1458,12 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
                   : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
               }`}
-              title="Jalankan otomatis setiap kali selesai menyusun balok"
+              title={isEn ? 'Auto-run whenever you edit blocks' : 'Jalankan otomatis setiap kali selesai menyusun balok'}
             >
               <Zap className={`w-3.5 h-3.5 ${autoRunEnabled ? 'text-amber-400 fill-amber-400' : ''}`} />
-              <span className="hidden lg:inline">Auto: {autoRunEnabled ? 'Aktif' : 'Mati'}</span>
+              <span className="hidden lg:inline">
+                Auto: {autoRunEnabled ? (isEn ? 'On' : 'Aktif') : isEn ? 'Off' : 'Mati'}
+              </span>
               <span className="lg:hidden">{autoRunEnabled ? 'Auto' : 'Manual'}</span>
               {autoRunCountdown !== null && autoRunCountdown !== undefined && (
                 <span className="font-mono text-[10px]">({autoRunCountdown}s)</span>
@@ -1455,10 +1482,10 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   ? 'bg-slate-800 text-cyan-300 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Tampilan Balok Visual Interaktif"
+              title={isEn ? 'Visual Block Workspace' : 'Tampilan Balok Visual Interaktif'}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Balok</span>
+              <span>{uiText.blocksLabel}</span>
             </button>
             <button
               onClick={() => {
@@ -1470,7 +1497,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   ? 'bg-slate-800 text-amber-300 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Lihat Kode Python 3"
+              title={isEn ? 'View & Edit Python 3 Code' : 'Lihat Kode Python 3'}
             >
               <OdibotModeIcon name="CODE" className="w-3.5 h-3.5" />
               <span>Python</span>
@@ -1499,7 +1526,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 {totalUsedBlocks}
               </span>
               <span className="text-slate-500">/</span>
-              <span className="text-slate-300">{threeStarLimit} balok</span>
+              <span className="text-slate-300">{threeStarLimit} {uiText.blocksCountUnit}</span>
             </div>
 
             {/* Live Efficiency Bar */}
@@ -1527,7 +1554,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   : 'text-orange-300'
               }`}
             >
-              {is3StarEligible ? '3★ Optimal' : is2StarEligible ? '2★ Efisien' : '1★ Selesai'}
+              {is3StarEligible ? uiText.efficiencyOptimal : is2StarEligible ? uiText.efficiencyGood : uiText.efficiencyPass}
             </span>
           </div>
 
@@ -1548,7 +1575,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 }}
                 disabled={isSimulating || !canUndo}
                 className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
-                title="Urungkan langkah terakhir (Ctrl+Z)"
+                title={isEn ? 'Undo last edit (Ctrl+Z)' : 'Urungkan langkah terakhir (Ctrl+Z)'}
               >
                 <Undo2 className="w-3.5 h-3.5" />
               </button>
@@ -1559,7 +1586,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 }}
                 disabled={isSimulating || !canRedo}
                 className="min-h-[28px] min-w-[28px] flex items-center justify-center rounded text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-35 transition-colors"
-                title="Ulangi langkah yang dibatalkan (Ctrl+Y)"
+                title={isEn ? 'Redo edit (Ctrl+Y)' : 'Ulangi langkah yang dibatalkan (Ctrl+Y)'}
               >
                 <Redo2 className="w-3.5 h-3.5" />
               </button>
@@ -1574,10 +1601,10 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
               }}
               disabled={isSimulating}
               className="hidden md:inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200 bg-cyan-950/80 border border-cyan-800/80 px-2.5 py-1 rounded-lg transition-colors font-semibold disabled:opacity-50 whitespace-nowrap"
-              title="Muat contoh susunan balok untuk level ini"
+              title={isEn ? 'Load sample solution blocks' : 'Muat contoh susunan balok untuk level ini'}
             >
               <HelpCircle className="w-3 h-3" />
-              <span>Contoh Solusi</span>
+              <span>{uiText.solutionBtn}</span>
             </button>
           )}
 
@@ -1586,10 +1613,10 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
               onClick={handleClearCurrent}
               disabled={isSimulating}
               className="flex items-center gap-1 text-[11px] text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 px-2 py-1 min-h-[30px] rounded-lg transition-colors disabled:opacity-50 font-semibold whitespace-nowrap"
-              title="Hapus semua balok di tab ini"
+              title={isEn ? 'Clear all blocks in this tab' : 'Hapus semua balok di tab ini'}
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Kosongkan</span>
+              <span className="hidden sm:inline">{uiText.clearAll}</span>
             </button>
           )}
         </div>
@@ -1864,15 +1891,15 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 <ListOrdered className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span className="truncate">
                   {activeTab === 'F1'
-                    ? `Isi Fungsi F1() · ${currentList.length} balok`
+                    ? `${isEn ? 'Function F1()' : 'Isi Fungsi F1()'} · ${currentList.length} ${uiText.blocksCountUnit}`
                     : activeTab === 'F2'
-                    ? `Isi Fungsi F2() · ${currentList.length} balok`
-                    : `Susunan Kode · ${currentList.length} balok`}
+                    ? `${isEn ? 'Function F2()' : 'Isi Fungsi F2()'} · ${currentList.length} ${uiText.blocksCountUnit}`
+                    : `${isEn ? 'Code Sequence' : 'Susunan Kode'} · ${currentList.length} ${uiText.blocksCountUnit}`}
                 </span>
               </span>
               {currentList.length > 0 && (
                 <span className="text-[10px] text-slate-400 font-mono hidden sm:inline shrink-0">
-                  Klik + untuk sisip di baris tertentu
+                  {isEn ? 'Click + to insert after block' : 'Klik + untuk sisip di baris tertentu'}
                 </span>
               )}
             </div>
@@ -1880,11 +1907,21 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
             {(activeTab === 'F1' || activeTab === 'F2') && (
               <div className="mx-2.5 mt-2 px-3 py-1.5 rounded-xl bg-emerald-950/50 border border-emerald-500/40 text-[11px] text-emerald-100 leading-snug shrink-0">
                 <span className="font-bold text-emerald-300">
-                  Resep {activeTab}():
+                  {isEn ? `Subroutine ${activeTab}():` : `Resep ${activeTab}():`}
                 </span>{' '}
-                Susun perintah berulang di sini, lalu panggil dari tab{' '}
-                <strong className="text-white">Program Utama</strong> dengan{' '}
-                <strong className="text-emerald-300">Panggil {activeTab}()</strong>.
+                {isEn ? (
+                  <>
+                    Build reusable commands here, then call them from{' '}
+                    <strong className="text-white">{uiText.mainProgram}</strong> using{' '}
+                    <strong className="text-emerald-300">Call {activeTab}()</strong>.
+                  </>
+                ) : (
+                  <>
+                    Susun perintah berulang di sini, lalu panggil dari tab{' '}
+                    <strong className="text-white">Program Utama</strong> dengan{' '}
+                    <strong className="text-emerald-300">Panggil {activeTab}()</strong>.
+                  </>
+                )}
               </div>
             )}
 
@@ -1894,20 +1931,32 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 <div className="text-[11px] text-indigo-100 leading-snug min-w-0">
                   <div className="truncate">
                     <span className="font-bold text-amber-300">
-                      {activeContainerBranch === 'ELSE' ? '1. Mengisi Cabang ELSE:' : '1. Mengisi Isi Blok:'}
+                      {activeContainerBranch === 'ELSE'
+                        ? isEn
+                          ? '1. Filling ELSE Branch:'
+                          : '1. Mengisi Cabang ELSE:'
+                        : isEn
+                        ? '1. Filling Block Body:'
+                        : '1. Mengisi Isi Blok:'}
                     </span>{' '}
                     <span className="text-white font-semibold">
                       {activeContainer.type === 'REPEAT'
-                        ? `Ulangi (${activeContainer.repeatCount || 3}x)`
+                        ? `${isEn ? 'Repeat' : 'Ulangi'} (${activeContainer.repeatCount || 3}x)`
                         : activeContainer.type === 'WHILE_VAR'
-                        ? `Selama (${activeContainer.varName || 'baterai'} ${activeContainer.varOperator || '>'} ${activeContainer.varValue ?? 0})`
+                        ? `${isEn ? 'While' : 'Selama'} (${activeContainer.varName || 'baterai'} ${activeContainer.varOperator || '>'} ${activeContainer.varValue ?? 0})`
                         : activeContainerBranch === 'ELSE'
-                        ? 'Jika Tidak (Else)'
+                        ? isEn
+                          ? 'Else Branch'
+                          : 'Jika Tidak (Else)'
+                        : isEn
+                        ? 'If Condition'
                         : 'Kondisi Jika'}
                     </span>
                   </div>
                   <div className="text-[10px] text-amber-200/90 truncate">
-                    Klik balok di palet untuk masuk ke dalam · Klik Selesai jika sudah.
+                    {isEn
+                      ? 'Click a block in the palette to nest it · Click Done when finished.'
+                      : 'Klik balok di palet untuk masuk ke dalam · Klik Selesai jika sudah.'}
                   </div>
                 </div>
                 <button
@@ -1918,7 +1967,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   }}
                   className="px-2.5 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[11px] rounded-lg shrink-0 shadow transition-colors whitespace-nowrap"
                 >
-                  ✓ Selesai Isi
+                  {isEn ? '✓ Done' : '✓ Selesai Isi'}
                 </button>
               </div>
             )}
@@ -1929,7 +1978,9 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                 <div className="text-[11px] text-cyan-100 leading-snug flex items-center gap-1.5 min-w-0 truncate">
                   <CornerDownRight className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                   <span className="truncate">
-                    Balok baru dari palet disisipkan tepat setelah blok yang ditandai.
+                    {isEn
+                      ? 'New blocks from palette will be inserted right after the marked block.'
+                      : 'Balok baru dari palet disisipkan tepat setelah blok yang ditandai.'}
                   </span>
                 </div>
                 <button
@@ -1940,13 +1991,13 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   className="px-2 py-1 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-[11px] rounded-lg shrink-0 flex items-center gap-1 whitespace-nowrap"
                 >
                   <X className="w-3 h-3" />
-                  <span>Batal</span>
+                  <span>{isEn ? 'Cancel' : 'Batal'}</span>
                 </button>
               </div>
             )}
 
             {/* Sequence Blocks Scrollable Area */}
-            <div ref={sequenceContainerRef} className="flex-1 p-2 sm:p-2.5 overflow-y-auto space-y-1.5">
+            <div ref={sequenceContainerRef} className="flex-1 p-2 sm:p-2.5 overflow-y-auto space-y-2">
               {currentList.length === 0 ? (
                 <div
                   className="h-full min-h-[130px] flex flex-col items-center justify-center text-center p-5 border border-cyan-500/25 rounded-2xl text-slate-300 relative overflow-hidden"
@@ -1957,10 +2008,10 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                   }}
                 >
                   <p className="text-xs sm:text-sm font-bold text-white mb-1 font-display tracking-tight">
-                    Klik Balok di Palet untuk Mulai Menyusun
+                    {isEn ? 'Click Palette Blocks to Start Coding' : 'Klik Balok di Palet untuk Mulai Menyusun'}
                   </p>
                   <p className="text-[11px] max-w-xs text-slate-300/90 mb-3.5 leading-relaxed">
-                    Semua perintah tersedia langsung di layar untuk merangkai alur logika Odibot.
+                    {uiText.emptySequence}
                   </p>
                   {onLoadStarterCode && (
                     <button
@@ -1971,7 +2022,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                       className="game-btn-primary px-3.5 py-2 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold font-display rounded-xl text-xs transition-all active:scale-95 flex items-center gap-1.5 cursor-pointer"
                     >
                       <Lightbulb className="w-3.5 h-3.5 text-slate-950 fill-current" />
-                      <span>Pasang Contoh Solusi</span>
+                      <span>{uiText.solutionBtn}</span>
                     </button>
                   )}
                 </div>
@@ -1985,6 +2036,7 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                         total={currentList.length}
                         level={level}
                         depth={0}
+                        uiLanguage={uiLanguage}
                         isActive={block.id === activeExecutingBlockId}
                         isError={block.id === errorBlockId}
                         errorBlockId={errorBlockId}
@@ -2040,13 +2092,17 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                         <div className="flex items-center justify-between px-3 py-1.5 rounded-lg border border-dashed border-cyan-400 bg-cyan-950/60 text-[11px] text-cyan-200">
                           <span className="flex items-center gap-1.5 font-semibold">
                             <CornerDownRight className="w-3.5 h-3.5 text-cyan-300" />
-                            <span>Sisipkan balok di baris ini (klik balok di palet)</span>
+                            <span>
+                              {isEn
+                                ? 'Insert block here (click a block in the palette)'
+                                : 'Sisipkan balok di baris ini (klik balok di palet)'}
+                            </span>
                           </span>
                           <button
                             onClick={() => setInsertAfterId(null)}
                             className="text-cyan-300 hover:text-white font-bold text-[10px]"
                           >
-                            Tutup
+                            {isEn ? 'Close' : 'Tutup'}
                           </button>
                         </div>
                       )}
@@ -2062,7 +2118,11 @@ export const BlockWorkspace: React.FC<BlockWorkspaceProps> = React.memo(({
                       }}
                       className="w-full py-2 px-3 rounded-xl border border-dashed border-cyan-500/50 bg-cyan-950/30 hover:bg-cyan-950/60 text-cyan-300 text-xs font-bold transition-colors flex items-center justify-center gap-1.5"
                     >
-                      <span>✓ Selesai Isi Blok — Tambah Balok Berikutnya di Luar</span>
+                      <span>
+                        {isEn
+                          ? '✓ Finish Nesting — Add Next Block Outside'
+                          : '✓ Selesai Isi Blok — Tambah Balok Berikutnya di Luar'}
+                      </span>
                     </button>
                   )}
                 </>
@@ -2082,6 +2142,7 @@ interface BlockCardProps {
   total: number;
   level: LevelDefinition;
   depth: number;
+  uiLanguage?: UiLanguage;
   isActive: boolean;
   isError?: boolean;
   errorBlockId?: string | null;
@@ -2123,23 +2184,23 @@ interface BlockCardProps {
   onToggleTargetContainer: (id: string, branch?: 'THEN' | 'ELSE') => void;
 }
 
-const CHILD_COMMAND_LABELS: { type: CommandType; shortLabel: string; title: string }[] = [
-  { type: 'MOVE_FORWARD', shortLabel: '+ Maju', title: 'Tambah Maju' },
-  { type: 'TURN_LEFT', shortLabel: '+ Kiri', title: 'Tambah Putar Kiri' },
-  { type: 'TURN_RIGHT', shortLabel: '+ Kanan', title: 'Tambah Putar Kanan' },
-  { type: 'JUMP', shortLabel: '+ Lompat', title: 'Tambah Lompat' },
-  { type: 'COLLECT', shortLabel: '+ Ambil', title: 'Tambah Ambil Kristal' },
-  { type: 'TOGGLE_SWITCH', shortLabel: '+ Saklar', title: 'Tambah Tekan Saklar' },
-  { type: 'READ_LIST', shortLabel: '+ List', title: 'Tambah Baca List Rute' },
-  { type: 'SET_VAR', shortLabel: '+ Set Var', title: 'Tambah Atur Variabel' },
-  { type: 'CHANGE_VAR', shortLabel: '+ Ubah Var', title: 'Tambah Ubah Variabel' },
-  { type: 'IF_COLOR', shortLabel: '+ Cek Warna', title: 'Tambah Cek Warna' },
-  { type: 'IF_OBSTACLE', shortLabel: '+ Halangan', title: 'Tambah Jika Halangan' },
-  { type: 'IF_VAR', shortLabel: '+ Jika Nilai', title: 'Tambah Jika Nilai' },
-  { type: 'REPEAT', shortLabel: '+ Ulangi', title: 'Tambah Loop Ulangi' },
-  { type: 'WHILE_VAR', shortLabel: '+ Selama', title: 'Tambah Loop Selama' },
-  { type: 'CALL_F1', shortLabel: '+ F1()', title: 'Tambah Panggil F1()' },
-  { type: 'CALL_F2', shortLabel: '+ F2()', title: 'Tambah Panggil F2()' },
+const CHILD_COMMAND_TYPES: CommandType[] = [
+  'MOVE_FORWARD',
+  'TURN_LEFT',
+  'TURN_RIGHT',
+  'JUMP',
+  'COLLECT',
+  'TOGGLE_SWITCH',
+  'READ_LIST',
+  'SET_VAR',
+  'CHANGE_VAR',
+  'IF_COLOR',
+  'IF_OBSTACLE',
+  'IF_VAR',
+  'REPEAT',
+  'WHILE_VAR',
+  'CALL_F1',
+  'CALL_F2',
 ];
 
 const BlockCard: React.FC<BlockCardProps> = React.memo(({
@@ -2148,6 +2209,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   total,
   level,
   depth,
+  uiLanguage = 'id',
   isActive,
   isError = false,
   errorBlockId,
@@ -2188,6 +2250,8 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   insertAfterId,
   onToggleTargetContainer,
 }) => {
+  const isEn = uiLanguage === 'en';
+  const cmdLabels = useMemo(() => getCommandLabels(uiLanguage), [uiLanguage]);
   const [showQuickThen, setShowQuickThen] = useState(false);
   const [showQuickElse, setShowQuickElse] = useState(false);
   const hasBreakpoint = Boolean(breakpoints?.has(block.id));
@@ -2206,141 +2270,174 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
   const hasElseBranch = isConditional && block.elseChildren !== undefined;
 
   let bgStyle = 'bg-blue-600 text-white';
-  let label = 'Perintah';
+  let label = isEn ? 'Command' : 'Perintah';
+
+  const blueLabel = isEn ? 'Blue Tile' : 'Ubin Biru';
+  const yellowLabel = isEn ? 'Yellow Tile' : 'Ubin Kuning';
+  const obstacleLabel = isEn ? 'Obstacle Ahead' : 'Ada Halangan';
 
   switch (block.type) {
     case 'MOVE_FORWARD':
-      label = 'Maju 1 Langkah';
-      bgStyle = 'bg-blue-600 border-blue-400/40 text-white';
+      label = isEn ? 'Move 1 Step Forward' : 'Maju 1 Langkah';
+      bgStyle = 'bg-gradient-to-b from-blue-500 to-blue-700 border-blue-400/45 text-white';
       break;
     case 'TURN_LEFT':
-      label = 'Putar Kiri 90°';
-      bgStyle = 'bg-blue-600 border-blue-400/40 text-white';
+      label = isEn ? 'Turn Left 90°' : 'Putar Kiri 90°';
+      bgStyle = 'bg-gradient-to-b from-blue-500 to-blue-700 border-blue-400/45 text-white';
       break;
     case 'TURN_RIGHT':
-      label = 'Putar Kanan 90°';
-      bgStyle = 'bg-blue-600 border-blue-400/40 text-white';
+      label = isEn ? 'Turn Right 90°' : 'Putar Kanan 90°';
+      bgStyle = 'bg-gradient-to-b from-blue-500 to-blue-700 border-blue-400/45 text-white';
       break;
     case 'JUMP':
-      label = 'Lompat (Mendaki/Turun)';
-      bgStyle = 'bg-indigo-600 border-indigo-400/40 text-white';
+      label = isEn ? 'Jump (Step Up/Down)' : 'Lompat (Mendaki/Turun)';
+      bgStyle = 'bg-gradient-to-b from-indigo-500 to-indigo-700 border-indigo-400/45 text-white';
       break;
     case 'COLLECT':
-      label = 'Ambil Kristal Energi';
-      bgStyle = 'bg-amber-600 border-amber-400/40 text-white';
+      label = isEn ? 'Collect Energy Crystal' : 'Ambil Kristal Energi';
+      bgStyle = 'bg-gradient-to-b from-amber-500 to-amber-700 border-amber-400/45 text-white';
       break;
     case 'TOGGLE_SWITCH':
-      label = 'Tekan Saklar Pintu';
-      bgStyle = 'bg-amber-600 border-amber-400/40 text-white';
+      label = isEn ? 'Toggle Gate Switch' : 'Tekan Saklar Pintu';
+      bgStyle = 'bg-gradient-to-b from-amber-500 to-amber-700 border-amber-400/45 text-white';
       break;
     case 'REPEAT':
-      label = `Ulangi (${block.repeatCount || 3}x)`;
-      bgStyle = 'bg-purple-700 border-purple-400/40 text-white';
+      label = `${isEn ? 'Repeat' : 'Ulangi'} (${block.repeatCount || 3}x)`;
+      bgStyle = 'bg-gradient-to-b from-purple-600 to-purple-800 border-purple-400/45 text-white';
       break;
     case 'WHILE_VAR':
-      label = `Selama (${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0})`;
-      bgStyle = 'bg-purple-800 border-purple-400/40 text-white';
+      label = `${isEn ? 'While' : 'Selama'} (${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0})`;
+      bgStyle = 'bg-gradient-to-b from-purple-700 to-purple-900 border-purple-400/45 text-white';
       break;
     case 'IF_VAR': {
       const baseIfVar = `${block.varName || 'baterai'} ${block.varOperator || '>'} ${block.varValue ?? 0}`;
+      const ifKw = isEn ? 'If' : 'Jika';
       if (block.logicOperator && block.secondCondition) {
         const sc = block.secondCondition;
         const scLabel =
           sc.kind === 'IS_BLUE'
-            ? 'Ubin Biru'
+            ? blueLabel
             : sc.kind === 'IS_YELLOW'
-            ? 'Ubin Kuning'
+            ? yellowLabel
             : sc.kind === 'IS_OBSTACLE_AHEAD'
-            ? 'Ada Halangan'
+            ? obstacleLabel
             : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
-        label = `Jika (${baseIfVar} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+        label = `${ifKw} (${baseIfVar} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
       } else {
-        label = `Jika (${baseIfVar})`;
+        label = `${ifKw} (${baseIfVar})`;
       }
-      bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
+      bgStyle = 'bg-gradient-to-b from-orange-500 to-orange-700 border-orange-400/45 text-white';
       break;
     }
     case 'READ_LIST':
-      label = `Baca Daftar List: [${block.listName || 'daftar_rute'}]`;
-      bgStyle = 'bg-blue-700 border-blue-400/40 text-white';
+      label = `${isEn ? 'Read List' : 'Baca Daftar List'}: [${block.listName || 'daftar_rute'}]`;
+      bgStyle = 'bg-gradient-to-b from-blue-600 to-blue-800 border-blue-400/45 text-white';
       break;
     case 'SET_VAR':
-      label = `Setel Variabel ${block.varName || 'baterai'} = ${block.varValue ?? 5}`;
-      bgStyle = 'bg-teal-600 border-teal-400/40 text-white';
+      label = `${isEn ? 'Set Variable' : 'Setel Variabel'} ${block.varName || 'baterai'} = ${block.varValue ?? 5}`;
+      bgStyle = 'bg-gradient-to-b from-teal-500 to-teal-700 border-teal-400/45 text-white';
       break;
     case 'CHANGE_VAR': {
       const deltaVal = block.varDelta ?? -1;
       const formattedDelta = deltaVal > 0 ? `+${deltaVal}` : `${deltaVal}`;
-      label = `Ubah ${block.varName || 'baterai'} (${formattedDelta})`;
-      bgStyle = 'bg-teal-600 border-teal-400/40 text-white';
+      label = `${isEn ? 'Change' : 'Ubah'} ${block.varName || 'baterai'} (${formattedDelta})`;
+      bgStyle = 'bg-gradient-to-b from-teal-500 to-teal-700 border-teal-400/45 text-white';
       break;
     }
     case 'IF_COLOR': {
-      const colName = block.conditionColor === 'BLUE' ? 'Biru' : 'Kuning';
-      const baseColor = block.negateCondition ? `BUKAN Ubin ${colName}` : `Ubin ${colName}`;
+      const colName = block.conditionColor === 'BLUE' ? (isEn ? 'Blue' : 'Biru') : (isEn ? 'Yellow' : 'Kuning');
+      const baseColor = isEn
+        ? block.negateCondition
+          ? `NOT ${colName} Tile`
+          : `${colName} Tile`
+        : block.negateCondition
+        ? `BUKAN Ubin ${colName}`
+        : `Ubin ${colName}`;
+      const ifKw = isEn ? 'If' : 'Jika';
       if (block.logicOperator && block.secondCondition) {
         const sc = block.secondCondition;
         const scLabel =
           sc.kind === 'IS_BLUE'
-            ? 'Ubin Biru'
+            ? blueLabel
             : sc.kind === 'IS_YELLOW'
-            ? 'Ubin Kuning'
+            ? yellowLabel
             : sc.kind === 'IS_OBSTACLE_AHEAD'
-            ? 'Ada Halangan'
+            ? obstacleLabel
             : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
-        label = `Jika (${baseColor} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+        label = `${ifKw} (${baseColor} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
       } else {
-        label = block.negateCondition ? `Jika BUKAN di Ubin ${colName}` : `Jika di Ubin ${colName}`;
+        label = isEn
+          ? block.negateCondition
+            ? `If NOT on ${colName} Tile`
+            : `If on ${colName} Tile`
+          : block.negateCondition
+          ? `Jika BUKAN di Ubin ${colName}`
+          : `Jika di Ubin ${colName}`;
       }
-      bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
+      bgStyle = 'bg-gradient-to-b from-orange-500 to-orange-700 border-orange-400/45 text-white';
       break;
     }
     case 'IF_OBSTACLE': {
-      const baseObs = block.negateCondition ? 'TIDAK Halangan' : 'Ada Halangan';
+      const baseObs = isEn
+        ? block.negateCondition
+          ? 'NO Obstacle'
+          : 'Obstacle Ahead'
+        : block.negateCondition
+        ? 'TIDAK Halangan'
+        : 'Ada Halangan';
+      const ifKw = isEn ? 'If' : 'Jika';
       if (block.logicOperator && block.secondCondition) {
         const sc = block.secondCondition;
         const scLabel =
           sc.kind === 'IS_BLUE'
-            ? 'Ubin Biru'
+            ? blueLabel
             : sc.kind === 'IS_YELLOW'
-            ? 'Ubin Kuning'
+            ? yellowLabel
             : sc.kind === 'IS_OBSTACLE_AHEAD'
-            ? 'Ada Halangan'
+            ? obstacleLabel
             : `${sc.varName || 'baterai'} ${sc.varOperator || '>'} ${sc.varValue ?? 0}`;
-        label = `Jika (${baseObs} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
+        label = `${ifKw} (${baseObs} ${block.logicOperator} ${sc.negate ? `NOT(${scLabel})` : scLabel})`;
       } else {
-        label = block.negateCondition
+        label = isEn
+          ? block.negateCondition
+            ? 'If NO Obstacle Ahead'
+            : 'If Obstacle Ahead'
+          : block.negateCondition
           ? 'Jika TIDAK Ada Halangan di Depan'
           : 'Jika Ada Halangan di Depan';
       }
-      bgStyle = 'bg-orange-600 border-orange-400/40 text-white';
+      bgStyle = 'bg-gradient-to-b from-orange-600 to-orange-800 border-orange-400/45 text-white';
       break;
     }
     case 'CALL_F1':
-      label = 'Panggil Fungsi F1()';
-      bgStyle = 'bg-emerald-600 border-emerald-400/40 text-white';
+      label = isEn ? 'Call Function F1()' : 'Panggil Fungsi F1()';
+      bgStyle = 'bg-gradient-to-b from-emerald-500 to-emerald-700 border-emerald-400/45 text-white';
       break;
     case 'CALL_F2':
-      label = 'Panggil Fungsi F2()';
-      bgStyle = 'bg-emerald-700 border-emerald-400/40 text-white';
+      label = isEn ? 'Call Function F2()' : 'Panggil Fungsi F2()';
+      bgStyle = 'bg-gradient-to-b from-emerald-600 to-emerald-800 border-emerald-400/45 text-white';
       break;
   }
 
   const availableVarNames = Object.keys(level.initialVariables || {});
   const availableListNames = Object.keys(level.initialLists || {});
 
-  const availableChildActions = CHILD_COMMAND_LABELS.filter((item) => {
+  const availableChildActions = CHILD_COMMAND_TYPES.filter((type) => {
     const isNestContainer =
-      item.type === 'REPEAT' ||
-      item.type === 'WHILE_VAR' ||
-      item.type === 'IF_COLOR' ||
-      item.type === 'IF_OBSTACLE' ||
-      item.type === 'IF_VAR';
+      type === 'REPEAT' ||
+      type === 'WHILE_VAR' ||
+      type === 'IF_COLOR' ||
+      type === 'IF_OBSTACLE' ||
+      type === 'IF_VAR';
     if (isNestContainer && depth >= 2) return false;
-    if (item.type === 'CALL_F1') return !!level.allowF1;
-    if (item.type === 'CALL_F2') return !!level.allowF2;
-    return level.allowedCommands.includes(item.type);
-  });
+    if (type === 'CALL_F1') return !!level.allowF1;
+    if (type === 'CALL_F2') return !!level.allowF2;
+    return level.allowedCommands.includes(type);
+  }).map((type) => ({
+    type,
+    shortLabel: `+ ${cmdLabels[type].shortLabel}`,
+    title: `${isEn ? 'Add' : 'Tambah'} ${cmdLabels[type].label}`,
+  }));
 
   return (
     <div
@@ -2363,7 +2460,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
         e.stopPropagation();
         onDragEndBlock();
       }}
-      className={`odibot-block-bevel relative rounded-xl border px-2.5 py-2 transition-all ${bgStyle} ${
+      className={`odibot-block-bevel odibot-block-snap relative rounded-xl border px-2.5 py-2 transition-all ${bgStyle} ${
         draggingBlockId === block.id ? 'opacity-50 scale-[0.98]' : ''
       } ${
         dragOverBlockId === block.id && draggingBlockId !== block.id
@@ -2408,7 +2505,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
               {hasBreakpoint && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
             </button>
           )}
-          <span className="w-5 h-5 rounded-full bg-black/30 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums shrink-0">
+          <span className="w-5 h-5 rounded-md bg-black/35 border border-white/15 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums shrink-0">
             {index + 1}
           </span>
           <span className="w-5 h-5 rounded-md bg-black/25 border border-white/15 flex items-center justify-center shrink-0">
@@ -2421,11 +2518,11 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
             </span>
           ) : isError && !isSimulating ? (
             <span className="px-1.5 py-0.5 bg-rose-500 text-white rounded text-[9px] font-black uppercase tracking-wider shrink-0">
-              Periksa Baris
+              {isEn ? 'Check Row' : 'Periksa Baris'}
             </span>
           ) : isActive ? (
             <span className="px-1.5 py-0.2 bg-yellow-400 text-slate-950 rounded text-[9px] font-black uppercase tracking-wider shrink-0">
-              Aktif
+              {isEn ? 'Active' : 'Aktif'}
             </span>
           ) : null}
         </div>
@@ -2765,7 +2862,13 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
         <div className="mt-2 ml-2 space-y-1.5 bg-black/25 border border-white/20 p-2 rounded-lg">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-[11px] font-semibold text-white/95">
-              {isConditional ? 'JIKA Benar (Then):' : 'Di dalam loop:'}
+              {isConditional
+                ? isEn
+                  ? 'IF True (Then):'
+                  : 'JIKA Benar (Then):'
+                : isEn
+                ? 'Inside loop:'
+                : 'Di dalam loop:'}
             </span>
             <div className="flex items-center gap-1">
               <button
@@ -2777,7 +2880,13 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >
-                {isTargetedThen ? '✓ Sedang Diisi dari Palet' : '+ Isi dari Palet'}
+                {isTargetedThen
+                  ? isEn
+                    ? '✓ Filling from Palette'
+                    : '✓ Sedang Diisi dari Palet'
+                  : isEn
+                  ? '+ Fill from Palette'
+                  : '+ Isi dari Palet'}
               </button>
               <button
                 onClick={() => {
@@ -2786,9 +2895,9 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                 }}
                 disabled={isSimulating}
                 className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-black/25 hover:bg-black/40 text-white/90"
-                title="Tampilkan tombol tambah cepat di dalam blok ini"
+                title={isEn ? 'Toggle quick-add bar inside this block' : 'Tampilkan tombol tambah cepat di dalam blok ini'}
               >
-                {showQuickThen ? 'Tutup +Cepat' : '+ Cepat'}
+                {showQuickThen ? (isEn ? 'Hide Quick' : 'Tutup +Cepat') : isEn ? '+ Quick' : '+ Cepat'}
               </button>
             </div>
           </div>
@@ -2811,7 +2920,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
           )}
 
           {block.children && block.children.length > 0 ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {block.children.map((child, cIdx) => (
                 <React.Fragment key={child.id}>
                   <BlockCard
@@ -2820,6 +2929,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     total={block.children?.length || 0}
                     level={level}
                     depth={depth + 1}
+                    uiLanguage={uiLanguage}
                     isActive={child.id === activeExecutingBlockId}
                     isError={child.id === errorBlockId}
                     errorBlockId={errorBlockId}
@@ -2862,7 +2972,11 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                   />
                   {insertAfterId === child.id && (
                     <div className="flex items-center justify-between px-2.5 py-1 rounded border border-dashed border-cyan-400 bg-cyan-950/70 text-[10px] text-cyan-200">
-                      <span>Sisipkan balok di sini (klik balok di palet)</span>
+                      <span>
+                        {isEn
+                          ? 'Insert block here (click palette block)'
+                          : 'Sisipkan balok di sini (klik balok di palet)'}
+                      </span>
                     </div>
                   )}
                 </React.Fragment>
@@ -2870,7 +2984,17 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
             </div>
           ) : (
             <div className="text-[11px] text-amber-200 font-medium py-1 px-2 rounded bg-amber-500/15 border border-amber-400/30">
-              {isConditional ? 'Cabang Jika kosong' : 'Loop masih kosong'} — klik <strong>+ Isi dari Palet</strong> lalu pilih perintah di palet.
+              {isEn ? (
+                <>
+                  {isConditional ? 'If branch is empty' : 'Loop is empty'} — click{' '}
+                  <strong>+ Fill from Palette</strong> then pick commands.
+                </>
+              ) : (
+                <>
+                  {isConditional ? 'Cabang Jika kosong' : 'Loop masih kosong'} — klik{' '}
+                  <strong>+ Isi dari Palet</strong> lalu pilih perintah di palet.
+                </>
+              )}
             </div>
           )}
         </div>
@@ -2880,7 +3004,9 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
       {hasElseBranch && (
         <div className="mt-2 ml-2 space-y-1.5 bg-slate-950/50 border border-amber-300/50 p-2 rounded-lg">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] font-bold text-amber-200">JIKA TIDAK (Else):</span>
+            <span className="text-[11px] font-bold text-amber-200">
+              {isEn ? 'ELSE (False Branch):' : 'JIKA TIDAK (Else):'}
+            </span>
             <div className="flex items-center gap-1">
               <button
                 onClick={() => onToggleTargetContainer(block.id, 'ELSE')}
@@ -2891,7 +3017,13 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >
-                {isTargetedElse ? '✓ Isi Else Aktif' : '+ Isi Else dari Palet'}
+                {isTargetedElse
+                  ? isEn
+                    ? '✓ Filling Else'
+                    : '✓ Isi Else Aktif'
+                  : isEn
+                  ? '+ Fill Else'
+                  : '+ Isi Else dari Palet'}
               </button>
               <button
                 onClick={() => {
@@ -2901,15 +3033,15 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                 disabled={isSimulating}
                 className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-black/30 hover:bg-black/50 text-amber-100"
               >
-                {showQuickElse ? 'Tutup +Cepat' : '+ Cepat'}
+                {showQuickElse ? (isEn ? 'Hide Quick' : 'Tutup +Cepat') : isEn ? '+ Quick' : '+ Cepat'}
               </button>
               <button
                 onClick={() => onToggleElseBranch(block.id, false)}
                 disabled={isSimulating}
                 className="px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-rose-500/25 hover:bg-rose-500/45 text-rose-200 transition-colors"
-                title="Hapus cabang Else"
+                title={isEn ? 'Remove Else branch' : 'Hapus cabang Else'}
               >
-                Hapus Else
+                {isEn ? 'Remove Else' : 'Hapus Else'}
               </button>
             </div>
           </div>
@@ -2922,7 +3054,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                   onClick={() => onAddChild(block.id, act.type, 'ELSE')}
                   disabled={isSimulating}
                   className="inline-flex items-center gap-1 px-2 py-1 bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/30 active:scale-95 rounded text-[10px] font-bold text-amber-100 transition-colors disabled:opacity-40"
-                  title={`${act.title} ke cabang Else`}
+                  title={`${act.title} (${isEn ? 'Else branch' : 'cabang Else'})`}
                 >
                   <CommandBlockIcon type={act.type} className="w-3 h-3 shrink-0" />
                   <span>{act.shortLabel}</span>
@@ -2932,7 +3064,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
           )}
 
           {block.elseChildren && block.elseChildren.length > 0 ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {block.elseChildren.map((child, cIdx) => (
                 <React.Fragment key={child.id}>
                   <BlockCard
@@ -2941,6 +3073,7 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                     total={block.elseChildren?.length || 0}
                     level={level}
                     depth={depth + 1}
+                    uiLanguage={uiLanguage}
                     isActive={child.id === activeExecutingBlockId}
                     isError={child.id === errorBlockId}
                     errorBlockId={errorBlockId}
@@ -2983,7 +3116,11 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
                   />
                   {insertAfterId === child.id && (
                     <div className="flex items-center justify-between px-2.5 py-1 rounded border border-dashed border-cyan-400 bg-cyan-950/70 text-[10px] text-cyan-200">
-                      <span>Sisipkan balok di sini (klik balok di palet)</span>
+                      <span>
+                        {isEn
+                          ? 'Insert block here (click palette block)'
+                          : 'Sisipkan balok di sini (klik balok di palet)'}
+                      </span>
                     </div>
                   )}
                 </React.Fragment>
@@ -2991,7 +3128,9 @@ const BlockCard: React.FC<BlockCardProps> = React.memo(({
             </div>
           ) : (
             <div className="text-[11px] text-amber-200 font-medium py-1 px-2 rounded bg-amber-500/15 border border-amber-400/30">
-              Cabang Else kosong — isi perintah alternatif saat kondisi bernilai Salah!
+              {isEn
+                ? 'Else branch is empty — add fallback commands for when the condition is false!'
+                : 'Cabang Else kosong — isi perintah alternatif saat kondisi bernilai Salah!'}
             </div>
           )}
         </div>

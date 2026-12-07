@@ -16,11 +16,13 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import { ACHIEVEMENT_BADGES, getBadgeStatuses, syncUnlockedBadges } from '../data/badges';
+import { isValidShopItemId, sanitizeEquippedItems } from '../data/shopItems';
 import {
   LeaderboardEntry,
   LeaderboardSortMode,
   QuizScoreRecord,
   RobotSkinId,
+  ShopItemId,
   UserProgress,
 } from '../types/game';
 
@@ -30,6 +32,9 @@ const VALID_SKINS: readonly RobotSkinId[] = [
   'CYBER_PINK',
   'EMERALD',
   'GOLDEN',
+  'NEKO_MOCHI',
+  'DINO_CUB',
+  'COSMIC_BUNNY',
 ];
 
 const clampInt = (value: unknown, min: number, max: number): number => {
@@ -163,11 +168,34 @@ export function buildUserProfilePayload(
     }
   }
 
+  const safeUnlockedShopItems: ShopItemId[] = Array.from(
+    new Set(
+      (Array.isArray(progress.unlockedShopItems) ? progress.unlockedShopItems : []).filter(
+        isValidShopItemId
+      )
+    )
+  ).slice(0, 15);
+
+  const rawEquipped = sanitizeEquippedItems(progress.equippedItems);
+  const safeEquippedItems: Record<string, string> = {};
+  if (rawEquipped.headgear && safeUnlockedShopItems.includes(rawEquipped.headgear)) {
+    safeEquippedItems.headgear = rawEquipped.headgear;
+  }
+  if (rawEquipped.trail && safeUnlockedShopItems.includes(rawEquipped.trail)) {
+    safeEquippedItems.trail = rawEquipped.trail;
+  }
+  if (rawEquipped.companion && safeUnlockedShopItems.includes(rawEquipped.companion)) {
+    safeEquippedItems.companion = rawEquipped.companion;
+  }
+
   return {
     uid,
     email: email.trim().toLowerCase().slice(0, 120),
     displayName: sanitizeDisplayName(displayName, email),
     customSkin: normalizeSkin(progress.customSkin),
+    spentStars: clampInt(progress.spentStars || 0, 0, 240),
+    unlockedShopItems: safeUnlockedShopItems,
+    equippedItems: safeEquippedItems,
     currentLevelId: (progress.currentLevelId || 'lvl-1-1').slice(0, 32),
     unlockedZones,
     completedLevels: safeCompletedLevels,
@@ -216,6 +244,11 @@ export async function fetchUserCloudProgress(uid: string): Promise<Partial<UserP
         typeof data.currentLevelId === 'string' ? data.currentLevelId : 'lvl-1-1',
       unlockedZones: Array.isArray(data.unlockedZones) ? data.unlockedZones : ['zone-1'],
       customSkin: normalizeSkin(data.customSkin),
+      spentStars: typeof data.spentStars === 'number' ? clampInt(data.spentStars, 0, 240) : 0,
+      unlockedShopItems: Array.isArray(data.unlockedShopItems)
+        ? data.unlockedShopItems.filter(isValidShopItemId)
+        : [],
+      equippedItems: sanitizeEquippedItems(data.equippedItems),
       unlockedBadges:
         data.unlockedBadges && typeof data.unlockedBadges === 'object'
           ? data.unlockedBadges
@@ -298,11 +331,22 @@ export function mergeUserProgress(
     fastestLevelTitle = cloud.stats?.fastestLevelTitle;
   }
 
+  const mergedShopItems = Array.from(
+    new Set([...(local.unlockedShopItems || []), ...(cloud.unlockedShopItems || [])])
+  ).filter(isValidShopItemId);
+
   const base: UserProgress = {
     ...local,
     completedLevels: mergedLevels,
     unlockedZones: mergedZones,
     customSkin: local.customSkin || cloud.customSkin || 'CYAN',
+    spentStars: Math.max(local.spentStars || 0, cloud.spentStars || 0),
+    unlockedShopItems: mergedShopItems,
+    equippedItems: sanitizeEquippedItems(
+      local.equippedItems && Object.keys(local.equippedItems).length > 0
+        ? local.equippedItems
+        : cloud.equippedItems
+    ),
     unlockedBadges: mergedBadges,
     quizScores: mergedQuizzes,
     joinedRoomCode: local.joinedRoomCode || cloud.joinedRoomCode,

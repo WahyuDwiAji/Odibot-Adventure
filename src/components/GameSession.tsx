@@ -5,6 +5,7 @@ import {
   getBadgeStatuses,
   syncUnlockedBadges,
 } from '../data/badges';
+import { getSectorBiome } from '../utils/sectorBiomes';
 import {
   BlockCommand,
   CommandType,
@@ -17,7 +18,9 @@ import {
 import { computeGhostPath, runSimulation, SimulationResult } from '../utils/simulation';
 import { countTotalBlocks, blocksToPython, getLevelThresholds } from '../utils/codeConverter';
 import { sounds } from '../utils/audio';
-import { UiThemeMode } from '../utils/settings';
+import { UiLanguage, UiThemeMode } from '../utils/settings';
+import { getLevelBonusObjective, evaluateBonusObjective } from '../utils/bonusObjectives';
+import { getUiText } from '../utils/i18n';
 import {
   loadAiLabModal,
   loadCertificateModal,
@@ -106,6 +109,7 @@ import {
   Bot,
   Radio,
   Swords,
+  Languages,
 } from 'lucide-react';
 
 export type GameLaunchMode =
@@ -233,6 +237,8 @@ interface GameSessionProps {
   colorblindMode?: boolean;
   ttsEnabled?: boolean;
   uiTheme?: UiThemeMode;
+  uiLanguage?: UiLanguage;
+  onToggleUiLanguage?: () => void;
   onDailyChallengeCompleted?: () => void;
   onOpenGuide: () => void;
   onOpenGoogleSync: () => void;
@@ -273,6 +279,8 @@ export const GameSession: React.FC<GameSessionProps> = ({
   colorblindMode = false,
   ttsEnabled = false,
   uiTheme = 'neon',
+  uiLanguage = 'id',
+  onToggleUiLanguage,
   onDailyChallengeCompleted,
   onOpenGuide,
   onOpenGoogleSync,
@@ -289,7 +297,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
   launchTargetLevelId,
   walkthroughReplayNonce,
 }) => {
+  const isEn = uiLanguage === 'en';
+  const uiText = useMemo(() => getUiText(uiLanguage), [uiLanguage]);
   const [currentLevel, setCurrentLevel] = useState<LevelDefinition>(ALL_LEVELS[0]);
+  const currentBonusObjective = useMemo(
+    () => getLevelBonusObjective(currentLevel),
+    [currentLevel]
+  );
+  const [bonusAchievedThisRun, setBonusAchievedThisRun] = useState(false);
 
   // Level runtime state
   const [tiles, setTiles] = useState<TileData[][]>([]);
@@ -637,6 +652,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     setCurrentStepIdxState(0);
     setIsVictory(false);
     setShowVictoryModal(false);
+    setBonusAchievedThisRun(false);
 
     // Auto-show Mission Briefing when entering a new Sector (Sector 2+) or Surprise mission for the first time
     if (!level.id.startsWith('sandbox-') && !level.id.startsWith('daily-')) {
@@ -920,6 +936,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     setCurrentStepIdxState(0);
     setIsVictory(false);
     setShowVictoryModal(false);
+    setBonusAchievedThisRun(false);
     setNewlyUnlockedBadges([]);
     setSimulationErrorMessage(null);
     setErrorTileCoord(null);
@@ -1069,7 +1086,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
   }, [triggerSurpriseBanner]);
 
   const recordLevelVictory = useCallback(
-    (stars: number, blockCountUsed: number) => {
+    (stars: number, blockCountUsed: number, bonusAchieved = false) => {
       if (currentLevel.id.startsWith('daily-')) {
         recordDailyCompletion(getTodayDateKey(), stars);
         onDailyChallengeCompleted?.();
@@ -1114,6 +1131,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
             bestBlockCount: Math.min(bestBlocks, blockCountUsed),
           },
         },
+        completedBonusLevels: bonusAchieved
+          ? { ...(prev.completedBonusLevels || {}), [currentLevel.id]: true }
+          : prev.completedBonusLevels,
         stats: {
           fastDebugSolves:
             (prev.stats?.fastDebugSolves || 0) + (isFastDebug ? 1 : 0),
@@ -1176,8 +1196,25 @@ export const GameSession: React.FC<GameSessionProps> = ({
             stars = 1;
           }
         }
+        const lastStep = simResult.steps[simResult.steps.length - 1];
+        const remainingBattery =
+          typeof lastStep?.variablesSnapshot?.baterai === 'number'
+            ? lastStep.variablesSnapshot.baterai
+            : typeof currentLevel.initialVariables?.baterai === 'number'
+            ? currentLevel.initialVariables.baterai
+            : null;
+        const bonusAchieved = evaluateBonusObjective(currentBonusObjective, {
+          starsEarned: stars,
+          totalBlocksUsed: usedBlocks,
+          mainBlocks,
+          f1Blocks,
+          f2Blocks,
+          remainingBattery,
+          stepsCount: simResult.steps.length,
+        });
+        setBonusAchievedThisRun(bonusAchieved);
         setStarsEarned(stars);
-        recordLevelVictory(stars, usedBlocks);
+        recordLevelVictory(stars, usedBlocks, bonusAchieved);
       } else {
         const failReason =
           simResult.failureReason || 'Misi belum berhasil. Periksa kembali logika kodingmu!';
@@ -1194,6 +1231,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
       f1Blocks,
       f2Blocks,
       currentLevel,
+      currentBonusObjective,
       triggerVictorySequence,
       recordLevelVictory,
       recordLevelFailure,
@@ -1282,11 +1320,23 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
       if (remaining === 0) {
         triggerVictorySequence();
+        const remainingBattery =
+          typeof currentVariables['baterai'] === 'number' ? currentVariables['baterai'] : null;
+        const bonusAchieved = evaluateBonusObjective(currentBonusObjective, {
+          starsEarned: 3,
+          totalBlocksUsed: 1,
+          mainBlocks,
+          f1Blocks,
+          f2Blocks,
+          remainingBattery,
+          stepsCount: executionHistory.length + 1,
+        });
+        setBonusAchievedThisRun(bonusAchieved);
         setStarsEarned(3);
-        recordLevelVictory(3, 1);
+        recordLevelVictory(3, 1, bonusAchieved);
       }
     }
-  }, [triggerVictorySequence, recordLevelVictory]);
+  }, [triggerVictorySequence, recordLevelVictory, currentVariables, currentBonusObjective, mainBlocks, f1Blocks, f2Blocks, executionHistory.length]);
 
   const handleManualAction = useCallback((action: CommandType) => {
     if (isSimulating || isVictory) return;
@@ -2295,6 +2345,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     activeFeatureGuides.length > 0;
 
   const isNeonTheme = uiTheme === 'neon';
+  const activeBiome = getSectorBiome(currentLevel.zoneId);
 
   return (
     <div
@@ -2306,9 +2357,17 @@ export const GameSession: React.FC<GameSessionProps> = ({
       <header
         className={`flex items-center justify-between px-3 sm:px-4 py-1.5 sm:py-2 border-b shrink-0 gap-2 sm:gap-3 transition-colors ${
           isNeonTheme
-            ? 'bg-[#040814]/95 border-cyan-500/25 shadow-[0_4px_24px_rgba(6,182,212,0.1)]'
+            ? 'bg-[#040814]/95 border-cyan-500/25'
             : 'bg-slate-900/95 border-slate-800'
         }`}
+        style={
+          isNeonTheme
+            ? {
+                borderBottomColor: `${activeBiome.accentHex}45`,
+                boxShadow: `inset 0 2px 0 ${activeBiome.accentHex}80, 0 4px 24px ${activeBiome.accentHex}18`,
+              }
+            : { boxShadow: `inset 0 2px 0 ${activeBiome.accentHex}66` }
+        }
       >
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
@@ -2605,6 +2664,24 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   </button>
                 )}
 
+                {onToggleUiLanguage && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      onToggleUiLanguage();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 min-h-[40px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-sky-300 transition-colors text-left border-t border-slate-800 mt-0.5 pt-2"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Languages className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>{isEn ? 'Language' : 'Bahasa Antarmuka'}</span>
+                    </span>
+                    <span className="font-mono text-[11px] font-bold text-white bg-slate-800 border border-slate-700 px-1.5 py-0.5 rounded">
+                      {isEn ? 'EN' : 'ID'}
+                    </span>
+                  </button>
+                )}
+
                 {/* Mobile/Tablet extras hidden from top bar (< lg) */}
                 <div className="lg:hidden border-t border-slate-800 pt-1 mt-0.5 flex flex-col gap-1">
                   <button
@@ -2674,6 +2751,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
         crystalsCollected={crystalsCollected}
         totalCrystalsInLevel={totalCrystalsInLevel}
         totalBlocksUsed={totalBlocksUsed}
+        bonusObjective={currentBonusObjective}
+        bonusCompleted={
+          bonusAchievedThisRun || Boolean(progress.completedBonusLevels?.[currentLevel.id])
+        }
         onOpenConceptModal={handleOpenConceptForTopic}
         onOpenFeatureGuide={
           levelFeatureGuides.length > 0 ? handleOpenCurrentFeatureGuides : undefined
@@ -2686,6 +2767,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
         isSimulating={isSimulating}
         ttsEnabled={ttsEnabled}
         uiTheme={uiTheme}
+        uiLanguage={uiLanguage}
       />
 
       {/* Active Peer Challenge Duel Target Strip */}
@@ -2777,7 +2859,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
           }`}
         >
           <Bot className="w-4 h-4" />
-          <span>Arena Robot</span>
+          <span>{isEn ? 'Robot Arena' : 'Arena Robot'}</span>
         </button>
         <button
           onClick={() => {
@@ -2791,7 +2873,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
           }`}
         >
           <OdibotModeIcon name="CODE" className="w-4 h-4" />
-          <span>Susun Kode ({totalBlocksUsed})</span>
+          <span>
+            {isEn ? `Build Code (${totalBlocksUsed})` : `Susun Kode (${totalBlocksUsed})`}
+          </span>
         </button>
       </div>
 
@@ -2812,7 +2896,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
                     : 'bg-slate-900 border-slate-800'
                 }`}
               >
-                <span className="text-amber-400 font-bold">💎 Kristal:</span>
+                <span className="text-amber-400 font-bold">
+                  💎 {isEn ? 'Crystals:' : 'Kristal:'}
+                </span>
                 <span className="font-mono font-bold text-white tabular-nums flex items-center gap-0.5">
                   <span
                     key={`num-${crystalsCollected}-${crystalAnimTick}`}
@@ -2826,7 +2912,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                 {crystalAnimTick > 0 && (
                   <span
                     key={`plus-${crystalAnimTick}`}
-                    className="animate-crystal-plus px-1.5 py-0.2 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-black leading-tight"
+                    className="animate-crystal-plus px-1.5 py-0.5 rounded-md bg-cyan-400 text-slate-950 text-[10px] font-black leading-tight shadow-sm shadow-cyan-400/40"
                   >
                     +1
                   </span>
@@ -2936,11 +3022,13 @@ export const GameSession: React.FC<GameSessionProps> = ({
               celebratingVictory={isVictory}
               onManualAction={handleManualAction}
               skinId={progress.customSkin || 'CYAN'}
+              equippedItems={progress.equippedItems}
               autoRunCountdown={autoRunCountdown}
               autoRunEnabled={autoRunEnabled}
               isPaused={isCanvasPaused}
               colorblindMode={colorblindMode}
               uiTheme={uiTheme}
+              uiLanguage={uiLanguage}
               ghostPath={ghostPath}
               errorTile={errorTileCoord}
               simulationSpeed={simulationSpeed}
@@ -2970,10 +3058,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   <Sparkles className="w-5 h-5 text-amber-400 animate-spin" style={{ animationDuration: '2.5s' }} />
                   <div className="text-left">
                     <div className="text-sm sm:text-base font-black font-display text-amber-300 tracking-wide">
-                      MISI SELESAI!
+                      {isEn ? 'MISSION COMPLETE!' : 'MISI SELESAI!'}
                     </div>
                     <div className="text-[11px] text-cyan-200 font-medium">
-                      Menghitung perolehan bintang...
+                      {isEn ? 'Calculating star rating...' : 'Menghitung perolehan bintang...'}
                     </div>
                   </div>
                 </div>
@@ -2984,51 +3072,55 @@ export const GameSession: React.FC<GameSessionProps> = ({
           {/* Desktop Bottom Playback Bar */}
           <div
             ref={walkthroughDesktopPlaybackRef}
-            className="hidden md:flex items-center justify-between mt-2 pt-1 gap-2 shrink-0"
+            className={`hidden md:flex items-center justify-between mt-2 p-1.5 rounded-2xl border gap-2 shrink-0 ${
+              isNeonTheme
+                ? 'game-panel-neon border-cyan-500/25'
+                : 'bg-slate-900/75 border-slate-800'
+            }`}
           >
             <button
               onClick={resetLevelState}
-              className="game-btn-secondary flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:text-white rounded-xl text-xs font-semibold transition-all active:translate-y-0.5"
-              title="Atur Ulang Posisi (R)"
+              className="game-btn-secondary flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 hover:text-white rounded-xl text-xs font-semibold transition-all active:translate-y-0.5 whitespace-nowrap"
+              title={`${uiText.resetBtn} (R)`}
             >
               <RotateCcw className="w-4 h-4" />
-              <span className="hidden sm:inline">Reset Posisi</span>
+              <span className="hidden sm:inline">{uiText.resetBtn}</span>
             </button>
 
             <div className="flex items-center gap-1.5">
               <button
                 onClick={handleStepBack}
                 disabled={isVictory || currentStepIdxState <= 0}
-                className="game-btn-secondary flex items-center gap-1 px-2.5 py-2 bg-slate-800/95 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-xl text-xs font-semibold transition-all disabled:opacity-40"
-                title="Mundur 1 Langkah (,)"
+                className="game-btn-secondary flex items-center gap-1 px-2.5 py-2 bg-slate-800/95 hover:bg-slate-700 text-amber-300 border border-slate-700 rounded-xl text-xs font-semibold transition-all disabled:opacity-40 whitespace-nowrap"
+                title={`${uiText.stepBackBtn} (,)`}
               >
                 <StepBack className="w-4 h-4" />
-                <span className="hidden xl:inline">Mundur</span>
+                <span className="hidden xl:inline">{uiText.stepBackBtn}</span>
               </button>
 
               <button
                 onClick={handleStepOnce}
                 disabled={isVictory}
-                className="game-btn-secondary flex items-center gap-1.5 px-3 py-2 bg-slate-800/95 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold transition-all disabled:opacity-40"
-                title="Jalankan 1 Langkah Saja (.)"
+                className="game-btn-secondary flex items-center gap-1.5 px-3 py-2 bg-slate-800/95 hover:bg-slate-700 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold transition-all disabled:opacity-40 whitespace-nowrap"
+                title={`${uiText.stepOnceBtn} (.)`}
               >
                 <StepForward className="w-4 h-4" />
-                <span>1 Langkah</span>
+                <span>{uiText.stepOnceBtn}</span>
               </button>
 
               {pausedAtBreakpoint ? (
                 <button
                   onClick={handleResumeFromBreakpoint}
-                  className="game-btn-primary flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold font-display bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 transition-all"
-                  title="Lanjutkan eksekusi melewati Breakpoint"
+                  className="game-btn-primary flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold font-display bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 transition-all whitespace-nowrap"
+                  title={isEn ? 'Resume past Breakpoint' : 'Lanjutkan eksekusi melewati Breakpoint'}
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  <span>Lanjutkan</span>
+                  <span>{uiText.resumeBtn}</span>
                 </button>
               ) : (
                 <button
                   onClick={handleRunCode}
-                  className={`game-btn-primary flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold font-display transition-all hover:-translate-y-0.5 active:translate-y-0.5 ${
+                  className={`game-btn-primary flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold font-display transition-all hover:-translate-y-0.5 active:translate-y-0.5 whitespace-nowrap ${
                     isSimulating
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950'
                       : 'bg-gradient-to-r from-cyan-400 via-emerald-300 to-cyan-400 hover:from-cyan-300 hover:to-emerald-200 text-slate-950'
@@ -3039,7 +3131,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
                   ) : (
                     <Play className="w-4 h-4 fill-current" />
                   )}
-                  <span>{isSimulating ? 'Hentikan' : 'Jalankan (Space)'}</span>
+                  <span>{isSimulating ? uiText.stopBtn : `${uiText.runBtn} (Space)`}</span>
                 </button>
               )}
             </div>
@@ -3093,6 +3185,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
             errorBlockId={errorBlockId}
             errorBlockScope={errorBlockScope}
             focusBlockNonce={focusBlockNonce}
+            uiLanguage={uiLanguage}
           />
         </div>
       </div>
@@ -3100,12 +3193,16 @@ export const GameSession: React.FC<GameSessionProps> = ({
       {/* Unified Mobile Thumb-Zone Bottom Dock */}
       <div
         ref={walkthroughMobileDockRef}
-        className="md:hidden px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-slate-900/95 border-t border-slate-800 flex items-center gap-1.5 shrink-0"
+        className={`md:hidden px-2.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t flex items-center gap-1.5 shrink-0 ${
+          isNeonTheme
+            ? 'game-panel-neon border-cyan-500/30'
+            : 'bg-slate-900/95 border-slate-800'
+        }`}
       >
         <button
           onClick={resetLevelState}
           className="game-btn-secondary min-h-[44px] min-w-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all shrink-0"
-          title="Reset Posisi Robot"
+          title={uiText.resetBtn}
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -3114,7 +3211,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
           onClick={handleStepBack}
           disabled={isVictory || currentStepIdxState <= 0}
           className="game-btn-secondary min-h-[44px] min-w-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-amber-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center transition-all disabled:opacity-40 shrink-0"
-          title="Mundur 1 Langkah"
+          title={uiText.stepBackBtn}
         >
           <StepBack className="w-4 h-4" />
         </button>
@@ -3122,32 +3219,32 @@ export const GameSession: React.FC<GameSessionProps> = ({
         <button
           onClick={handleStepOnce}
           disabled={isVictory}
-          className="game-btn-secondary min-h-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all disabled:opacity-40 shrink-0"
-          title="Jalankan 1 Langkah"
+          className="game-btn-secondary min-h-[44px] px-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 border border-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-all disabled:opacity-40 shrink-0 whitespace-nowrap"
+          title={uiText.stepOnceBtn}
         >
           <StepForward className="w-4 h-4" />
-          <span className="hidden min-[380px]:inline">1 Langkah</span>
+          <span className="hidden min-[380px]:inline">{uiText.stepOnceBtn}</span>
         </button>
 
         {pausedAtBreakpoint ? (
           <button
             onClick={handleResumeFromBreakpoint}
-            className="game-btn-primary flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950"
+            className="game-btn-primary flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 whitespace-nowrap"
           >
             <Play className="w-4 h-4 fill-current" />
-            <span>LANJUTKAN</span>
+            <span>{uiText.resumeBtn.toUpperCase()}</span>
           </button>
         ) : (
           <button
             onClick={handleRunCode}
-            className={`game-btn-primary flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all ${
+            className={`game-btn-primary flex-1 min-h-[44px] px-3 rounded-xl text-xs font-black tracking-wide font-display flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all whitespace-nowrap ${
               isSimulating
                 ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
                 : 'bg-gradient-to-r from-cyan-400 via-emerald-300 to-cyan-400 text-slate-950'
             }`}
           >
             <Play className={`w-4 h-4 fill-current ${isSimulating ? 'animate-pulse' : ''}`} />
-            <span>{isSimulating ? 'HENTIKAN' : 'JALANKAN'}</span>
+            <span>{isSimulating ? uiText.stopBtn.toUpperCase() : uiText.runBtn.toUpperCase()}</span>
           </button>
         )}
       </div>
@@ -3180,6 +3277,11 @@ export const GameSession: React.FC<GameSessionProps> = ({
             f1Blocks={f1Blocks}
             f2Blocks={f2Blocks}
             activePeerChallenge={activePeerChallenge}
+            skinId={progress.customSkin || 'CYAN'}
+            playerName={progress.userProfile?.displayName || 'Odibot Coder'}
+            bonusObjective={currentBonusObjective}
+            bonusAchieved={bonusAchievedThisRun}
+            uiLanguage={uiLanguage}
             onOpenChallenge={
               onOpenCreateChallenge
                 ? () => onOpenCreateChallenge(currentLevel, totalBlocksUsed, starsEarned)
@@ -3258,6 +3360,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
           <MissionBriefingModal
             level={currentLevel}
             skinId={progress.customSkin || 'CYAN'}
+            equippedItems={progress.equippedItems}
+            uiLanguage={uiLanguage}
+            bonusObjective={currentBonusObjective}
             onStartMission={() => setShowMissionBriefing(false)}
           />
         )}

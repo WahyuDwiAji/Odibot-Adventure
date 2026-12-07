@@ -61,15 +61,32 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
   }, [crystalAnimTick]);
 
   return (
-    <div className="game-panel border border-slate-800/90 rounded-xl sm:rounded-2xl overflow-hidden">
+    <div className="game-panel border border-slate-800/95 rounded-xl sm:rounded-2xl overflow-hidden shadow-lg">
       {/* Top Header of Inspector */}
-      <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950/75 border-b border-slate-800/80 text-xs gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Cpu className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span className="font-display font-bold text-cyan-300 tracking-wide truncate text-[11px] sm:text-xs">
+      <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950/85 border-b border-slate-800/85 text-xs gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center shrink-0">
+            <Cpu className="w-3.5 h-3.5 text-cyan-300" />
+          </div>
+          <span className="font-display font-bold text-cyan-200 tracking-wide truncate text-[11px] sm:text-xs">
             <span className="sm:hidden">Inspektor RAM</span>
             <span className="hidden sm:inline">Inspektor Memori &amp; Trace</span>
           </span>
+          {isCollapsed && (
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[10px] font-mono text-slate-400 tabular-nums truncate">
+              <span className="text-slate-700" aria-hidden="true">·</span>
+              <span>({robotState.x},{robotState.y})</span>
+              <span>{robotState.dir}</span>
+              {batteryVal !== null && (
+                <>
+                  <span className="text-slate-700" aria-hidden="true">·</span>
+                  <span className={isBatteryLow ? 'text-rose-400 font-bold' : 'text-cyan-300'}>
+                    BAT {batteryVal}/{maxBattery}
+                  </span>
+                </>
+              )}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -80,10 +97,10 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
               setActiveTab('MEMORY');
               setIsCollapsed(false);
             }}
-            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
               activeTab === 'MEMORY' && !isCollapsed
-                ? 'bg-cyan-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
             }`}
           >
             <Radio className="w-3 h-3" />
@@ -97,10 +114,10 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
               setActiveTab('TRACE');
               setIsCollapsed(false);
             }}
-            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
               activeTab === 'TRACE' && !isCollapsed
-                ? 'bg-purple-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-purple-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
             }`}
           >
             <Table className="w-3 h-3" />
@@ -114,10 +131,10 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
               setActiveTab('TERMINAL');
               setIsCollapsed(false);
             }}
-            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 ${
+            className={`px-2 py-1 min-h-[30px] rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer ${
               activeTab === 'TERMINAL' && !isCollapsed
-                ? 'bg-amber-600 text-white'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
             }`}
           >
             <Terminal className="w-3 h-3" />
@@ -131,7 +148,7 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
               sounds.playClick();
               setIsCollapsed(!isCollapsed);
             }}
-            className="min-h-[30px] min-w-[30px] flex items-center justify-center hover:text-white text-slate-400 transition-colors ml-0.5"
+            className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-slate-800 hover:text-white text-slate-400 transition-colors ml-0.5 cursor-pointer"
             title={isCollapsed ? 'Perluas Inspektor' : 'Kecilkan Inspektor'}
           >
             {isCollapsed ? <Maximize2 className="w-3.5 h-3.5" /> : <Minimize2 className="w-3.5 h-3.5" />}
@@ -141,16 +158,16 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
 
       {/* Body when expanded */}
       {!isCollapsed && (
-        <div className="p-3 max-h-44 overflow-y-auto font-mono text-xs text-slate-300">
+        <div className="p-3 max-h-44 overflow-y-auto font-mono text-xs text-slate-300 tabular-nums">
           {/* TAB 1: RAM & HARDWARE REGISTERS */}
           {activeTab === 'MEMORY' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               {/* Register 1: Baterai & Energi */}
               <div
-                className={`p-2.5 rounded-xl flex flex-col justify-between border transition-colors ${
+                className={`game-card-interactive p-2.5 rounded-xl flex flex-col justify-between border transition-colors ${
                   isBatteryLow
-                    ? 'animate-battery-shake bg-rose-950/40 border-rose-500/80 shadow-sm shadow-rose-500/20'
-                    : 'bg-slate-900/80 border-slate-800'
+                    ? 'animate-battery-shake bg-rose-950/45 border-rose-500/80 shadow-sm shadow-rose-500/20'
+                    : 'bg-slate-900/90 border-slate-800'
                 }`}
               >
                 <div className="flex items-center justify-between text-slate-400 text-[11px] mb-1">
@@ -181,10 +198,10 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
 
               {/* Register 2: Akumulator Kristal & Skor */}
               <div
-                className={`p-2.5 rounded-xl flex flex-col justify-between border transition-colors ${
+                className={`game-card-interactive p-2.5 rounded-xl flex flex-col justify-between border transition-colors ${
                   crystalAnimTick > 0
                     ? 'animate-crystal-chip bg-cyan-950/35 border-cyan-400/70'
-                    : 'bg-slate-900/80 border-slate-800'
+                    : 'bg-slate-900/90 border-slate-800'
                 }`}
               >
                 <div className="flex items-center justify-between text-slate-400 text-[11px] mb-1">
@@ -212,7 +229,7 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
               </div>
 
               {/* Register 3: Program Counter & Arah Mata Angin */}
-              <div className="p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl flex flex-col justify-between">
+              <div className="game-card-interactive p-2.5 bg-slate-900/90 border border-slate-800 rounded-xl flex flex-col justify-between">
                 <div className="flex items-center justify-between text-slate-400 text-[11px] mb-1">
                   <span className="flex items-center gap-1">
                     <Compass className="w-3.5 h-3.5 text-emerald-400" />

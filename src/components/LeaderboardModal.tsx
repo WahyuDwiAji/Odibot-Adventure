@@ -44,6 +44,9 @@ const SKIN_BADGE_CLASS: Record<RobotSkinId, string> = {
   CYBER_PINK: 'bg-pink-500/20 border-pink-400/50 text-pink-300',
   EMERALD: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300',
   GOLDEN: 'bg-amber-500/20 border-amber-400/50 text-amber-300',
+  NEKO_MOCHI: 'bg-violet-500/20 border-violet-400/50 text-violet-300',
+  DINO_CUB: 'bg-orange-500/20 border-orange-400/50 text-orange-300',
+  COSMIC_BUNNY: 'bg-indigo-500/20 border-indigo-400/50 text-indigo-300',
 };
 
 export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({

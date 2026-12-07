@@ -168,9 +168,50 @@ export interface CommunityLevelRecord {
   updatedAt?: string;
 }
 
+export type EducationStage = 'SD' | 'SMP' | 'SMA';
 export type DifficultyLevel = 'MUDAH' | 'SEDANG' | 'SULIT' | 'MASTER';
-export type RobotSkinId = 'CYAN' | 'NEON_VOLT' | 'CYBER_PINK' | 'EMERALD' | 'GOLDEN';
-export type RobotShapeVariant = 'AERO_POD' | 'PULSE_AUDIO' | 'HOLODRONE_JET' | 'ORBITAL_SAT' | 'QUANTUM_PRIME';
+export type RobotSkinId =
+  | 'CYAN'
+  | 'NEON_VOLT'
+  | 'CYBER_PINK'
+  | 'EMERALD'
+  | 'GOLDEN'
+  | 'NEKO_MOCHI'
+  | 'DINO_CUB'
+  | 'COSMIC_BUNNY';
+export type RobotShapeVariant =
+  | 'AERO_POD'
+  | 'PULSE_AUDIO'
+  | 'HOLODRONE_JET'
+  | 'ORBITAL_SAT'
+  | 'QUANTUM_PRIME'
+  | 'NEKO_BOT'
+  | 'DINO_MECHA'
+  | 'GALAXY_BUNNY';
+
+export type ShopItemCategory = 'HEADGEAR' | 'JETPACK_TRAIL' | 'COMPANION';
+
+export type ShopItemId =
+  | 'HEAD_NEKO_TECH'
+  | 'HEAD_PROPELLER_CAP'
+  | 'HEAD_WIZARD_HAT'
+  | 'HEAD_CROWN_GOLD'
+  | 'HEAD_MECHA_HORNS'
+  | 'HEAD_HALO_QUANTUM'
+  | 'TRAIL_RAINBOW'
+  | 'TRAIL_HEART_BUBBLES'
+  | 'TRAIL_PLASMA'
+  | 'TRAIL_HYPER_WINGS'
+  | 'AURA_GALAXY'
+  | 'PET_MINI_CAT'
+  | 'PET_STARBOT'
+  | 'SHIELD_PRISM';
+
+export interface EquippedShopItems {
+  headgear?: ShopItemId;
+  trail?: ShopItemId;
+  companion?: ShopItemId;
+}
 
 export interface LevelDefinition {
   id: string;
@@ -270,6 +311,7 @@ export interface QuizScoreRecord {
 
 export interface UserProgress {
   completedLevels: Record<string, { stars: number; bestBlockCount: number }>;
+  completedBonusLevels?: Record<string, boolean>;
   currentLevelId: string;
   unlockedZones: string[];
   userProfile?: {
@@ -280,6 +322,9 @@ export interface UserProgress {
     lastSynced?: string;
   };
   customSkin?: RobotSkinId;
+  spentStars?: number;
+  unlockedShopItems?: ShopItemId[];
+  equippedItems?: EquippedShopItems;
   unlockedBadges?: Record<string, string>; // badgeId -> ISO timestamp unlocked
   quizScores?: Record<string, QuizScoreRecord>; // quizId -> best quiz result
   joinedRoomCode?: string;

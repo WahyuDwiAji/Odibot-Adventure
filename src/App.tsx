@@ -1,9 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, lazy, Suspense } from 'react';
 import { TOTAL_LEVELS_COUNT } from './data/constants';
 import { getBadgeStatuses, syncUnlockedBadges } from './data/badges';
+import {
+  SHOP_CATEGORY_LABELS,
+  getAvailableStars,
+  getShopItemById,
+  getTotalStarsFromProgress,
+} from './data/shopItems';
 import { subscribeCloudAuthSync, syncProgressIfSignedIn } from './services/cloudSyncLoader';
 import { syncStudentProgressToRoom } from './services/classroomService';
-import { QuizScoreRecord, RobotSkinId, UserProgress, LevelDefinition } from './types/game';
+import { QuizScoreRecord, RobotSkinId, ShopItemId, UserProgress, LevelDefinition } from './types/game';
 import { sounds } from './utils/audio';
 import { getChallengeFromCurrentUrl, PeerChallengePayload } from './utils/challengeShare';
 import {
@@ -364,6 +370,17 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleUiLanguage = useCallback(() => {
+    setAppSettings((prev) => {
+      const next: AppSettings = {
+        ...prev,
+        uiLanguage: prev.uiLanguage === 'en' ? 'id' : 'en',
+      };
+      saveAppSettings(next);
+      return next;
+    });
+  }, []);
+
   const handleBackToTitle = useCallback(() => {
     setScreen('TITLE');
     setDailyRecord(loadDailyRecord());
@@ -386,6 +403,62 @@ export default function App() {
       const updated: UserProgress = {
         ...prev,
         customSkin: skinId,
+      };
+      try {
+        localStorage.setItem('kodibot_progress', JSON.stringify(updated));
+      } catch {}
+      void syncProgressIfSignedIn(updated);
+      return updated;
+    });
+  }, []);
+
+  const handlePurchaseShopItem = useCallback((itemId: ShopItemId) => {
+    const item = getShopItemById(itemId);
+    if (!item) return;
+
+    setProgress((prev) => {
+      const owned = new Set(prev.unlockedShopItems || []);
+      if (owned.has(itemId)) return prev;
+
+      const earnedTotal = getTotalStarsFromProgress(prev);
+      const currentSpent = prev.spentStars || 0;
+      const balance = getAvailableStars(earnedTotal, currentSpent);
+      if (balance < item.starCost) return prev;
+
+      const slotKey = SHOP_CATEGORY_LABELS[item.category].slotKey;
+      const updated: UserProgress = {
+        ...prev,
+        spentStars: currentSpent + item.starCost,
+        unlockedShopItems: [...owned, itemId],
+        equippedItems: {
+          ...(prev.equippedItems || {}),
+          [slotKey]: itemId,
+        },
+      };
+      try {
+        localStorage.setItem('kodibot_progress', JSON.stringify(updated));
+      } catch {}
+      void syncProgressIfSignedIn(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleToggleEquipShopItem = useCallback((itemId: ShopItemId) => {
+    const item = getShopItemById(itemId);
+    if (!item) return;
+
+    setProgress((prev) => {
+      if (!(prev.unlockedShopItems || []).includes(itemId)) return prev;
+      const slotKey = SHOP_CATEGORY_LABELS[item.category].slotKey;
+      const currentEquipped = { ...(prev.equippedItems || {}) };
+      if (currentEquipped[slotKey] === itemId) {
+        delete currentEquipped[slotKey];
+      } else {
+        currentEquipped[slotKey] = itemId;
+      }
+      const updated: UserProgress = {
+        ...prev,
+        equippedItems: currentEquipped,
       };
       try {
         localStorage.setItem('kodibot_progress', JSON.stringify(updated));
@@ -535,6 +608,7 @@ export default function App() {
           onOpenChallenge={handleOpenImportChallenge}
           userProfile={progress.userProfile}
           currentSkin={progress.customSkin || 'CYAN'}
+          equippedItems={progress.equippedItems}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
           completedCount={completedCount}
@@ -564,6 +638,8 @@ export default function App() {
             colorblindMode={appSettings.colorblindMode}
             ttsEnabled={appSettings.ttsEnabled}
             uiTheme={appSettings.uiTheme}
+            uiLanguage={appSettings.uiLanguage}
+            onToggleUiLanguage={handleToggleUiLanguage}
             onDailyChallengeCompleted={refreshDailyRecord}
             onOpenGuide={handleOpenGuide}
             onOpenGoogleSync={handleOpenGoogleLogin}
@@ -671,7 +747,13 @@ export default function App() {
           <SkinSelectorModal
             currentSkin={progress.customSkin || 'CYAN'}
             totalStars={totalStars}
+            spentStars={progress.spentStars || 0}
+            unlockedShopItems={progress.unlockedShopItems || []}
+            equippedItems={progress.equippedItems}
+            uiLanguage={appSettings.uiLanguage}
             onSelectSkin={handleSelectSkin}
+            onPurchaseShopItem={handlePurchaseShopItem}
+            onToggleEquipShopItem={handleToggleEquipShopItem}
             onClose={() => setShowSkinSelectorModal(false)}
           />
         )}

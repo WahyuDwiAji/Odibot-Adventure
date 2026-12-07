@@ -28,6 +28,9 @@ const VALID_SKINS: readonly RobotSkinId[] = [
   'CYBER_PINK',
   'EMERALD',
   'GOLDEN',
+  'NEKO_MOCHI',
+  'DINO_CUB',
+  'COSMIC_BUNNY',
 ];
 
 function sanitizeSkin(raw: unknown): RobotSkinId {

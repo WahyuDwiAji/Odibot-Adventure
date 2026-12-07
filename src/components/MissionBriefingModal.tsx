@@ -1,21 +1,37 @@
 import React, { useMemo } from 'react';
-import { LevelDefinition, RobotSkinId } from '../types/game';
+import { EquippedShopItems, LevelDefinition, RobotSkinId } from '../types/game';
 import { ZONES } from '../data/levels';
 import { OdibotMascot } from './OdibotMascot';
 import { sounds } from '../utils/audio';
-import { ArrowRight, Radio, Sparkles, Star, Gem, X } from 'lucide-react';
+import { UiLanguage } from '../utils/settings';
+import { getUiText } from '../utils/i18n';
+import { BonusObjectiveDefinition, getBonusObjectiveText } from '../utils/bonusObjectives';
+import { ArrowRight, Radio, Sparkles, Star, Gem, X, Target } from 'lucide-react';
 
 interface MissionBriefingModalProps {
   level: LevelDefinition;
   skinId: RobotSkinId;
+  equippedItems?: EquippedShopItems;
+  uiLanguage?: UiLanguage;
+  bonusObjective?: BonusObjectiveDefinition | null;
   onStartMission: () => void;
 }
 
 export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
   level,
   skinId,
+  equippedItems,
+  uiLanguage = 'id',
+  bonusObjective = null,
   onStartMission,
 }) => {
+  const isEn = uiLanguage === 'en';
+  const uiText = useMemo(() => getUiText(uiLanguage), [uiLanguage]);
+  const bonusText = useMemo(
+    () => (bonusObjective ? getBonusObjectiveText(bonusObjective, uiLanguage) : null),
+    [bonusObjective, uiLanguage]
+  );
+
   const zone = useMemo(
     () => ZONES.find((z) => z.id === level.zoneId),
     [level.zoneId]
@@ -43,18 +59,64 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
       }
     }
 
-    if (hasCrystal) features.push('Ambil seluruh Kristal Energi sebelum masuk Terminal Emas');
-    if (hasPortal) features.push('Gunakan Portal Kuantum untuk berpindah cepat antar platform');
-    if (hasSwitch) features.push('Aktifkan Saklar Hijau untuk membuka gerbang laser penghalang');
-    if (hasCharger) features.push('Injak Pad Pengisi Daya agar baterai Odibot terisi kembali');
-    if (hasCrate) features.push('Dorong Peti Logistik untuk membuka jalan atau menjembatani jalur');
-    if (hasColor) features.push('Manfaatkan Sensor Warna ubin biru & kuning untuk bercabang otomatis');
-    if (hasSurprise) features.push('Arena ekspedisi luas menyimpan anomali kejutan di ubin tertentu');
+    if (hasCrystal) {
+      features.push(
+        isEn
+          ? 'Collect every Energy Crystal before reaching the Golden Terminal'
+          : 'Ambil seluruh Kristal Energi sebelum masuk Terminal Emas'
+      );
+    }
+    if (hasPortal) {
+      features.push(
+        isEn
+          ? 'Use Quantum Portals to teleport quickly between platforms'
+          : 'Gunakan Portal Kuantum untuk berpindah cepat antar platform'
+      );
+    }
+    if (hasSwitch) {
+      features.push(
+        isEn
+          ? 'Trigger Green Switches to deactivate blocking laser gates'
+          : 'Aktifkan Saklar Hijau untuk membuka gerbang laser penghalang'
+      );
+    }
+    if (hasCharger) {
+      features.push(
+        isEn
+          ? 'Step on Charger Pads to recharge Odibot battery energy'
+          : 'Injak Pad Pengisi Daya agar baterai Odibot terisi kembali'
+      );
+    }
+    if (hasCrate) {
+      features.push(
+        isEn
+          ? 'Push Logistics Crates to bridge gaps or press switches'
+          : 'Dorong Peti Logistik untuk membuka jalan atau menjembatani jalur'
+      );
+    }
+    if (hasColor) {
+      features.push(
+        isEn
+          ? 'Use Blue & Yellow floor sensors for automatic logic branching'
+          : 'Manfaatkan Sensor Warna ubin biru & kuning untuk bercabang otomatis'
+      );
+    }
+    if (hasSurprise) {
+      features.push(
+        isEn
+          ? 'Expedition arena hides dynamic anomaly surprises on select tiles'
+          : 'Arena ekspedisi luas menyimpan anomali kejutan di ubin tertentu'
+      );
+    }
     if (features.length === 0) {
-      features.push('Rangkai blok logika menuju Terminal Emas secara efisien');
+      features.push(
+        isEn
+          ? 'Chain logic blocks efficiently toward the Golden Terminal'
+          : 'Rangkai blok logika menuju Terminal Emas secara efisien'
+      );
     }
     return features.slice(0, 3);
-  }, [level.tiles]);
+  }, [level.tiles, isEn]);
 
   const crystalCount = useMemo(
     () =>
@@ -88,7 +150,7 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
           <div className="flex items-center gap-2 text-xs font-semibold text-cyan-300 min-w-0">
             <Radio className="w-4 h-4 text-cyan-400 shrink-0" />
             <span className="truncate">
-              Transmisi Briefing · {zone ? zone.title.split(':')[0] : level.zoneName}
+              {uiText.briefingHeader} · {zone ? zone.title.split(':')[0] : level.zoneName}
             </span>
           </div>
           <button
@@ -97,7 +159,7 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
               sounds.playClick();
               onStartMission();
             }}
-            aria-label="Tutup briefing misi"
+            aria-label={isEn ? 'Close mission briefing' : 'Tutup briefing misi'}
             className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -111,6 +173,7 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
               <OdibotMascot
                 size="md"
                 skinId={skinId}
+                equippedItems={equippedItems}
                 mood="happy"
                 animated={true}
               />
@@ -118,7 +181,10 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
 
             <div className="min-w-0 flex-1 text-center sm:text-left">
               <div className="text-xs font-mono text-slate-400 tabular-nums">
-                Level {level.levelNumber} · Arena {level.gridWidth}×{level.gridHeight} · Target {level.maxBlocksFor3Stars} balok (3★)
+                Level {level.levelNumber} · Arena {level.gridWidth}×{level.gridHeight} ·{' '}
+                {isEn
+                  ? `Target ${level.maxBlocksFor3Stars} blocks (3★)`
+                  : `Target ${level.maxBlocksFor3Stars} balok (3★)`}
               </div>
               <h2
                 id="briefing-title"
@@ -142,7 +208,7 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
             <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                <span>Mekanika Misi</span>
+                <span>{isEn ? 'Mission Mechanics' : 'Mekanika Misi'}</span>
               </div>
               <ul className="space-y-1.5 text-xs text-slate-300 leading-snug">
                 {mechanicHighlights.map((item, idx) => (
@@ -155,22 +221,36 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
             </div>
 
             <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col justify-between space-y-2">
-              <div className="text-xs font-bold text-cyan-300">Target Utama</div>
+              <div className="text-xs font-bold text-cyan-300">
+                {isEn ? 'Primary Targets' : 'Target Utama'}
+              </div>
               <div className="space-y-1.5 text-xs text-slate-200 tabular-nums">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-slate-300">
                     <Gem className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Kristal Energi</span>
+                    <span>{isEn ? 'Energy Crystals' : 'Kristal Energi'}</span>
                   </span>
-                  <span className="font-mono font-bold text-amber-300">{crystalCount} buah</span>
+                  <span className="font-mono font-bold text-amber-300">
+                    {crystalCount} {isEn ? 'pcs' : 'buah'}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-slate-300">
                     <Star className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Batas 3 Bintang</span>
+                    <span>{isEn ? '3-Star Limit' : 'Batas 3 Bintang'}</span>
                   </span>
-                  <span className="font-mono font-bold text-cyan-300">≤ {level.maxBlocksFor3Stars} balok</span>
+                  <span className="font-mono font-bold text-cyan-300">
+                    ≤ {level.maxBlocksFor3Stars} {uiText.blocksCountUnit}
+                  </span>
                 </div>
+                {bonusText && (
+                  <div className="pt-1.5 border-t border-slate-800/70 flex items-start gap-1.5 text-[11px] text-emerald-300">
+                    <Target className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Bonus:</strong> {bonusText.title}
+                    </span>
+                  </div>
+                )}
               </div>
               {level.realWorldCS && (
                 <div className="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 leading-snug">
@@ -189,7 +269,7 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
               }}
               className="game-btn-primary w-full sm:w-auto min-h-[44px] px-6 py-2.5 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold font-display text-sm rounded-xl transition-all active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
             >
-              <span>Mulai Misi Sekarang</span>
+              <span>{uiText.briefingAckBtn}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

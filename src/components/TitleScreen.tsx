@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { sounds } from '../utils/audio';
-import { OdibotMascot } from './OdibotMascot';
+import { OdibotMascot, OdibotMood } from './OdibotMascot';
 import { TitleCodingWallpaper } from './TitleCodingWallpaper';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getTitleBackgroundTheme } from '../utils/titleThemes';
 import { UiThemeMode } from '../utils/settings';
-import { RobotSkinId } from '../types/game';
+import { EquippedShopItems, RobotSkinId } from '../types/game';
 import { ROBOT_SKINS } from '../data/skins';
 import heroBackdropImg from '../assets/images/odibot_hero_backdrop_1796482648373.jpg';
 import showcaseBayImg from '../assets/images/odibot_showcase_bay_1796482648232.jpg';
@@ -70,6 +70,7 @@ interface TitleScreenProps {
     lastSynced?: string;
   };
   currentSkin?: RobotSkinId;
+  equippedItems?: EquippedShopItems;
   isMuted: boolean;
   onToggleMute: () => void;
   completedCount: number;
@@ -104,6 +105,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onOpenChallenge,
   userProfile,
   currentSkin = 'CYAN',
+  equippedItems,
   isMuted,
   onToggleMute,
   completedCount,
@@ -122,7 +124,19 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   const [showHeaderMenu, setShowHeaderMenu] = useState(false);
   const [heroImgOk, setHeroImgOk] = useState(true);
   const [bayImgOk, setBayImgOk] = useState(true);
+  const [hangarMood, setHangarMood] = useState<OdibotMood>('happy');
   const menuContainerRef = useRef<HTMLDivElement>(null);
+
+  const cycleHangarMood = () => {
+    const order: OdibotMood[] = ['happy', 'excited', 'celebrating', 'moving', 'thinking', 'idle'];
+    const nextMood = order[(order.indexOf(hangarMood) + 1) % order.length];
+    setHangarMood(nextMood);
+    if (nextMood === 'happy' || nextMood === 'celebrating') sounds.playRobotCheer();
+    else if (nextMood === 'excited') sounds.playAllStarsComplete();
+    else if (nextMood === 'moving') sounds.playJump();
+    else if (nextMood === 'thinking') sounds.playThink();
+    else sounds.playRobotGreet();
+  };
 
   useEffect(() => {
     prefetchIdleChunks();
@@ -165,6 +179,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
     () => Math.min(100, Math.round((completedCount / Math.max(1, totalLevels)) * 100)),
     [completedCount, totalLevels]
   );
+
+  const pilotRank = useMemo(() => {
+    if (completionPct >= 90) return isEn ? 'Grandmaster Architect' : 'Grandmaster KA';
+    if (completionPct >= 60) return isEn ? 'Senior Systems Pilot' : 'Arsitek Kode';
+    if (completionPct >= 25) return isEn ? 'Circuit Navigator' : 'Pilot Sirkuit';
+    return isEn ? 'Logic Cadet' : 'Kadet Logika';
+  }, [completionPct, isEn]);
 
   const hasProgress = completedCount > 0 && completedCount < totalLevels;
   const nextLevelNumber = Math.min(totalLevels, completedCount + 1);
@@ -253,7 +274,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             title="Klik untuk mendengar suara robot Odibot!"
             className="shrink-0 rounded-2xl active:scale-95 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
           >
-            <OdibotMascot size="sm" skinId={currentSkin} />
+            <OdibotMascot size="sm" skinId={currentSkin} equippedItems={equippedItems} />
           </button>
           <div className="min-w-0">
             <div className="text-sm sm:text-base font-extrabold tracking-tight text-white font-display truncate">
@@ -541,16 +562,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
 
             {/* Campaign Save-Slot Telemetry Strip */}
             <div
-              className={`rounded-2xl border p-3 sm:p-3.5 backdrop-blur-md transition-colors ${
+              className={`game-card-interactive rounded-2xl border p-3.5 sm:p-4 backdrop-blur-md transition-colors ${
                 isNeon
-                  ? 'game-panel-neon border-cyan-500/35'
-                  : 'game-panel border-slate-800/90'
+                  ? 'game-panel-neon border-cyan-500/40'
+                  : 'game-panel border-slate-800/95'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
-                <div className="flex items-center gap-3 sm:gap-5 tabular-nums flex-wrap">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
+                <div className="flex items-center gap-2.5 sm:gap-4 tabular-nums flex-wrap">
+                  <span className="font-display font-bold text-cyan-300 tracking-tight">
+                    {pilotRank}
+                  </span>
+                  <span className="text-slate-700" aria-hidden="true">·</span>
                   <div>
-                    <span className="text-slate-400">Progres Misi: </span>
+                    <span className="text-slate-400">{isEn ? 'Missions:' : 'Misi:'} </span>
                     <span className="font-mono font-bold text-white">
                       {completedCount}/{totalLevels}
                     </span>
@@ -559,11 +584,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   <div className="flex items-center gap-1">
                     <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                     <span className="font-mono font-bold text-amber-300">{totalStars}</span>
-                    <span className="text-slate-400">Bintang</span>
+                    <span className="text-slate-400 hidden min-[420px]:inline">
+                      {isEn ? 'Stars' : 'Bintang'}
+                    </span>
                   </div>
                   <span className="text-slate-700 hidden sm:inline" aria-hidden="true">·</span>
                   <div className="hidden sm:block">
-                    <span className="text-slate-400">Lencana: </span>
+                    <span className="text-slate-400">{isEn ? 'Badges:' : 'Lencana:'} </span>
                     <span className="font-mono font-bold text-emerald-300">
                       {unlockedBadgesCount}/{totalBadgesCount}
                     </span>
@@ -573,15 +600,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   {completionPct}%
                 </span>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+              <div className="relative h-2.5 w-full rounded-full bg-slate-950/95 border border-slate-800 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-700 ${
                     isNeon
-                      ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-300 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
+                      ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-300 shadow-[0_0_14px_rgba(34,211,238,0.68)]'
                       : 'bg-gradient-to-r from-cyan-500 to-blue-500'
                   }`}
                   style={{ width: `${Math.max(4, completionPct)}%` }}
                 />
+                {/* Subtle campaign milestone tick notches */}
+                <div className="absolute inset-0 flex justify-evenly pointer-events-none" aria-hidden="true">
+                  <span className="w-px h-full bg-slate-950/60" />
+                  <span className="w-px h-full bg-slate-950/60" />
+                  <span className="w-px h-full bg-slate-950/60" />
+                </div>
               </div>
             </div>
 
@@ -594,14 +627,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 }}
                 onMouseEnter={() => safePrefetch(loadGameSession)}
                 onTouchStart={() => safePrefetch(loadGameSession)}
-                className={`game-btn-primary w-full sm:w-auto min-h-[48px] px-7 py-3 text-slate-950 font-extrabold font-display text-sm sm:text-base rounded-xl hover:-translate-y-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`game-btn-primary overflow-hidden w-full sm:w-auto min-h-[48px] px-7 py-3 text-slate-950 font-extrabold font-display text-sm sm:text-base rounded-xl hover:-translate-y-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                   isNeon
                     ? 'bg-gradient-to-r from-cyan-300 via-emerald-300 to-cyan-400 hover:from-cyan-200 hover:to-emerald-200'
                     : 'bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300'
                 }`}
               >
-                <Play className="w-5 h-5 fill-current shrink-0" />
-                <span>{primaryStartLabel}</span>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-transparent via-white/45 to-transparent animate-tactical-sheen"
+                />
+                <Play className="w-5 h-5 fill-current shrink-0 relative z-10" />
+                <span className="relative z-10">{primaryStartLabel}</span>
               </button>
 
               <button
@@ -671,10 +708,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 }
               }}
               title="Klik untuk membuka Bengkel Kostum Odibot"
-              className={`game-stage-frame relative w-full rounded-2xl border overflow-hidden flex flex-col justify-between min-h-[210px] sm:min-h-[250px] lg:min-h-[268px] p-3.5 sm:p-4 cursor-pointer group transition-all duration-300 ${
+              style={{
+                boxShadow: isNeon
+                  ? `inset 0 1px 0 rgba(255,255,255,0.14), 0 18px 46px -14px ${activeSkinInfo.glowColor}`
+                  : undefined,
+              }}
+              className={`game-stage-frame game-card-interactive relative w-full rounded-2xl border overflow-hidden flex flex-col justify-between min-h-[210px] sm:min-h-[250px] lg:min-h-[268px] p-3.5 sm:p-4 cursor-pointer group transition-all duration-300 ${
                 isNeon
-                  ? 'border-cyan-400/45 bg-[#040916] shadow-[0_16px_42px_-12px_rgba(34,211,238,0.34)] hover:border-cyan-300/80'
-                  : 'border-slate-700/80 bg-slate-950 shadow-2xl hover:border-cyan-500/60'
+                  ? 'border-cyan-400/50 bg-[#040916] hover:border-cyan-300/85'
+                  : 'border-slate-700/85 bg-slate-950 shadow-2xl hover:border-cyan-500/60'
               }`}
             >
               {/* Hangar Pedestal Key Art Backdrop */}
@@ -696,22 +738,31 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 />
               )}
 
+              {/* Skin-Matched Rim Illumination */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none opacity-85"
+                style={{
+                  background: `radial-gradient(circle at 50% 42%, rgba(2, 132, 199, 0.28) 0%, ${activeSkinInfo.glowColor}30 42%, transparent 74%)`,
+                }}
+              />
+
               {/* Contrast Scrim for Crisp Foreground Telemetry */}
               <div
                 className="absolute inset-0 pointer-events-none"
                 style={{
                   background:
-                    'linear-gradient(180deg, rgba(3,6,16,0.78) 0%, rgba(3,6,16,0.18) 45%, rgba(3,6,16,0.86) 100%)',
+                    'linear-gradient(180deg, rgba(4,12,32,0.82) 0%, rgba(7,25,62,0.14) 44%, rgba(3,8,24,0.92) 100%)',
                 }}
               />
 
               {/* Top Hangar Info Bar */}
               <div className="relative z-10 flex items-center justify-between gap-2">
                 <div className="text-left min-w-0">
-                  <div className="text-[11px] font-medium text-cyan-300 truncate">
-                    {isEn ? 'Active Robot Unit' : 'Unit Robot Aktif'}
+                  <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-cyan-300/90 truncate">
+                    {isEn ? 'Active Hangar Unit' : 'Unit Hanggar Aktif'}
                   </div>
-                  <div className="text-sm font-bold text-white font-display truncate">
+                  <div className="text-sm sm:text-base font-extrabold text-white font-display truncate">
                     {activeSkinInfo.name}
                   </div>
                 </div>
@@ -720,12 +771,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   data-no-click-sound="true"
                   onClick={(e) => {
                     e.stopPropagation();
-                    sounds.playRobotGreet();
+                    cycleHangarMood();
                   }}
-                  title="Dengar suara sapaan robot Odibot!"
-                  className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center active:scale-90 transition-all border backdrop-blur-sm ${
+                  title={isEn ? 'Tap to cycle Odibot expression & voice!' : 'Klik untuk ubah ekspresi & suara Odibot!'}
+                  className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center active:scale-90 transition-all border backdrop-blur-sm ${
                     isNeon
-                      ? 'bg-[#071329]/90 border-cyan-400/60 text-cyan-200 hover:border-emerald-300 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
+                      ? 'bg-[#071329]/90 border-cyan-400/65 text-cyan-200 hover:border-emerald-300 shadow-[0_0_14px_rgba(34,211,238,0.34)]'
                       : 'bg-slate-900/90 border-slate-700 text-cyan-300 hover:border-cyan-400'
                   }`}
                 >
@@ -736,23 +787,28 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               {/* Center Mascot Standing Above Pedestal Ring */}
               <div className="relative z-10 flex-1 flex items-center justify-center py-2">
                 <div
-                  className="absolute w-36 h-12 bottom-3 rounded-full pointer-events-none animate-showcase-ring"
+                  className="absolute w-40 h-12 bottom-3 rounded-full pointer-events-none animate-showcase-ring"
                   style={{
                     background: `radial-gradient(ellipse at center, ${activeSkinInfo.glowColor} 0%, transparent 72%)`,
                   }}
                 />
+                <div
+                  aria-hidden="true"
+                  className="absolute w-32 h-5 bottom-4 rounded-full border border-cyan-300/45 pointer-events-none opacity-75"
+                />
                 <OdibotMascot
                   size="hero"
                   skinId={currentSkin}
-                  mood="happy"
-                  className="group-hover:scale-105 transition-transform duration-300 relative z-10 drop-shadow-[0_14px_18px_rgba(0,0,0,0.6)]"
+                  equippedItems={equippedItems}
+                  mood={hangarMood}
+                  className="group-hover:scale-105 transition-transform duration-300 relative z-10 drop-shadow-[0_16px_22px_rgba(0,0,0,0.72)]"
                   showBadge
                 />
               </div>
 
               {/* Bottom Costume Trigger Strip */}
-              <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
-                <span className="text-slate-300 truncate">
+              <div className="relative z-10 flex items-center justify-between gap-2 pt-2.5 border-t border-white/15 text-xs">
+                <span className="text-slate-300 truncate font-medium">
                   {activeSkinInfo.theme}
                 </span>
                 {onOpenSkinSelector && (
@@ -775,7 +831,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             }}
             onMouseEnter={() => safePrefetch(loadConceptModal)}
             onTouchStart={() => safePrefetch(loadConceptModal)}
-            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+            className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
               isNeon
                 ? 'game-panel-neon border-cyan-400/45 hover:border-cyan-300'
                 : 'game-panel border-slate-800 hover:border-cyan-500/55'
@@ -785,13 +841,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               <OdibotModeIcon name="CONCEPT" className="w-5 h-5" />
             </ModeIconBadge>
             <div className="min-w-0 flex-1">
-              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-cyan-300 transition-colors truncate font-display">
                 {isEn ? 'Coding Concepts' : 'Materi Konsep Koding'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
                 Variabel, Loop, List, &amp; Fungsi
               </div>
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-cyan-300 group-hover:translate-x-0.5 transition-all shrink-0" />
           </button>
 
           <button
@@ -801,7 +858,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             }}
             onMouseEnter={() => safePrefetch(loadGameSession)}
             onTouchStart={() => safePrefetch(loadGameSession)}
-            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+            className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
               isNeon
                 ? 'game-panel-neon border-rose-400/45 hover:border-rose-300'
                 : 'game-panel border-slate-800 hover:border-rose-500/55'
@@ -811,13 +868,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               <OdibotModeIcon name="DEBUG" className="w-5 h-5" />
             </ModeIconBadge>
             <div className="min-w-0 flex-1">
-              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-rose-300 transition-colors truncate">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-rose-300 transition-colors truncate font-display">
                 {isEn ? 'Bug Detective (10 Lv)' : 'Detektif Bug (10 Level)'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
                 {isEn ? 'Fix broken code lines' : 'Perbaiki baris kode yang rusak'}
               </div>
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-rose-300 group-hover:translate-x-0.5 transition-all shrink-0" />
           </button>
 
           {onOpenQuiz && (
@@ -828,7 +886,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => safePrefetch(loadConceptQuizModal)}
               onTouchStart={() => safePrefetch(loadConceptQuizModal)}
-              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
                 isNeon
                   ? 'game-panel-neon border-teal-400/45 hover:border-teal-300'
                   : 'game-panel border-slate-800 hover:border-teal-500/55'
@@ -838,13 +896,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 <OdibotModeIcon name="QUIZ" className="w-5 h-5" />
               </ModeIconBadge>
               <div className="min-w-0 flex-1">
-                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-teal-300 transition-colors truncate">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-teal-300 transition-colors truncate font-display">
                   {isEn ? 'Concept Quiz' : 'Kuis Konsep'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {isEn ? 'Test knowledge per sector' : 'Latihan soal tiap sektor'}
                 </div>
               </div>
+              <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-teal-300 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           )}
 
@@ -856,7 +915,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => safePrefetch(loadLiveQuizModal)}
               onTouchStart={() => safePrefetch(loadLiveQuizModal)}
-              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
                 isNeon
                   ? 'game-panel-neon border-pink-400/45 hover:border-pink-300'
                   : 'game-panel border-slate-800 hover:border-pink-500/55'
@@ -866,13 +925,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 <OdibotModeIcon name="LIVE_QUIZ" className="w-5 h-5" />
               </ModeIconBadge>
               <div className="min-w-0 flex-1">
-                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-pink-300 transition-colors truncate">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-pink-300 transition-colors truncate font-display">
                   {isEn ? 'Live Quiz Arena' : 'Arena Kuis Live'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {isEn ? 'Real-time classroom quiz PIN' : 'Gabung kuis serentak pakai PIN'}
                 </div>
               </div>
+              <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-pink-300 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           )}
 
@@ -884,7 +944,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => safePrefetch(loadAiLabModal)}
               onTouchStart={() => safePrefetch(loadAiLabModal)}
-              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
                 isNeon
                   ? 'game-panel-neon border-fuchsia-400/45 hover:border-fuchsia-300'
                   : 'game-panel border-slate-800 hover:border-fuchsia-500/55'
@@ -894,13 +954,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 <OdibotModeIcon name="AI_LAB" className="w-5 h-5" />
               </ModeIconBadge>
               <div className="min-w-0 flex-1">
-                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-fuchsia-300 transition-colors truncate">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-fuchsia-300 transition-colors truncate font-display">
                   {isEn ? 'AI Mini-Lab' : 'Lab Mini KA'}
                 </div>
                 <div className="text-[11px] text-slate-400 truncate">
                   {isEn ? 'BFS vs A* & Decision Tree' : 'Pathfinder BFS vs A* & Pohon KA'}
                 </div>
               </div>
+              <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-fuchsia-300 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           )}
 
@@ -917,7 +978,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               safePrefetch(loadGameSession);
               safePrefetch(loadSandboxEditor);
             }}
-            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+            className={`game-card-interactive flex items-center gap-3 p-3 min-h-[64px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
               isNeon
                 ? 'game-panel-neon border-amber-400/45 hover:border-amber-300'
                 : 'game-panel border-slate-800 hover:border-amber-500/55'
@@ -927,13 +988,14 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               <OdibotModeIcon name="SANDBOX" className="w-5 h-5" />
             </ModeIconBadge>
             <div className="min-w-0 flex-1">
-              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-amber-300 transition-colors truncate">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-amber-300 transition-colors truncate font-display">
                 {isEn ? 'Sandbox Studio' : 'Studio Sandbox'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
                 {isEn ? 'Design & share custom maps' : 'Rancang & bagikan peta sendiri'}
               </div>
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-600 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all shrink-0" />
           </button>
         </div>
       </main>

@@ -21,10 +21,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ALL_CURRICULUM_FASES,
   computeCpAtpProgress,
   CP_ATP_ITEMS,
   CURRICULUM_FASE_META,
   CurriculumFase,
+  toCloudFase,
 } from '../data/curriculumCpAtp';
 import { ALL_LEVELS, ZONES } from '../data/levels';
 import { TOTAL_LEVELS_COUNT } from '../data/constants';
@@ -176,7 +178,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
       className: className.trim() || 'Kelas Koding',
       teacherName: teacherName.trim() || 'Guru Pengampu',
       schoolName: schoolName.trim() || undefined,
-      fase: chosenAtp.fase,
+      fase: toCloudFase(chosenAtp.fase),
       title: pkgTitle.trim() || `${chosenAtp.code}: ${chosenAtp.elemen}`,
       levelIds: chosenAtp.mappedLevelIds,
       createdAt: new Date().toLocaleDateString('id-ID'),
@@ -289,7 +291,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
         className: className.trim() || 'Kelas Koding',
         schoolName: schoolName.trim(),
         title: pkgTitle.trim() || `${chosenAtp.code}: ${chosenAtp.elemen}`,
-        fase: chosenAtp.fase,
+        fase: toCloudFase(chosenAtp.fase),
         levelIds: chosenAtp.mappedLevelIds,
       });
       setLiveRooms((prev) => [room, ...prev]);
@@ -435,10 +437,10 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-900">
           {activeTab === 'CP_ATP' ? (
             <>
-              {/* Fase Filter */}
+              {/* Fase Filter (SD Fase B–C · SMP Fase D · SMA Fase E–F) */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
-                  {(['FASE_C', 'FASE_D', 'FASE_E'] as CurriculumFase[]).map((fase) => {
+                <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl overflow-x-auto no-scrollbar max-w-full">
+                  {ALL_CURRICULUM_FASES.map((fase) => {
                     const meta = CURRICULUM_FASE_META[fase];
                     const active = selectedFase === fase;
                     return (
@@ -449,13 +451,13 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                           sounds.playClick();
                           setSelectedFase(fase);
                         }}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        {meta.label} · {meta.jenjang}
+                        {meta.stage} · {meta.label}
                       </button>
                     );
                   })}
@@ -730,9 +732,11 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                           onChange={(e) => setSelectedFase(e.target.value as CurriculumFase)}
                           className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-cyan-500"
                         >
-                          <option value="FASE_C">Fase C (SD)</option>
-                          <option value="FASE_D">Fase D (SMP)</option>
-                          <option value="FASE_E">Fase E (SMA/SMK)</option>
+                          <option value="FASE_B">SD Fase B (Kelas 3–4)</option>
+                          <option value="FASE_C">SD Fase C (Kelas 5–6)</option>
+                          <option value="FASE_D">SMP Fase D (Kelas 7–9)</option>
+                          <option value="FASE_E">SMA/SMK Fase E (Kelas 10)</option>
+                          <option value="FASE_F">SMA/SMK Fase F (Kelas 11–12)</option>
                         </select>
                       </label>
                     </div>

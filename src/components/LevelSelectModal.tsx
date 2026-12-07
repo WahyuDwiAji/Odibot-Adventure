@@ -1,20 +1,44 @@
 import React, { useMemo, useState } from 'react';
 import { ALL_LEVELS, ZONES } from '../data/levels';
-import { DifficultyLevel, LevelDefinition, UserProgress } from '../types/game';
+import {
+  CP_ATP_ITEMS,
+  CURRICULUM_FASE_META,
+  CurriculumFase,
+  EDUCATION_STAGE_META,
+  EDUCATION_STAGES,
+  getLevelCurriculumInfo,
+  getLevelsForStage,
+  getStageForLevelId,
+  getStageProgressStats,
+} from '../data/curriculumCpAtp';
+import {
+  DifficultyLevel,
+  EducationStage,
+  LevelDefinition,
+  UserProgress,
+} from '../types/game';
 import { sounds } from '../utils/audio';
-import { OdibotModeIcon, ZoneEmblemIcon } from './OdibotIcons';
+import { OdibotModeIcon } from './OdibotIcons';
+import { getSectorBiome } from '../utils/sectorBiomes';
+import { getLevelBonusObjective } from '../utils/bonusObjectives';
 import {
   X,
   Star,
   CheckCircle,
   Filter,
   Calendar,
+  Target,
+  Sparkles,
+  GraduationCap,
+  BookOpen,
 } from 'lucide-react';
 import { getQuizForZone } from '../data/quizzes';
 
 interface LevelSelectModalProps {
   currentLevelId: string;
   progress: UserProgress;
+  activeStage?: EducationStage;
+  onSelectStage?: (stage: EducationStage) => void;
   onSelectLevel: (level: LevelDefinition) => void;
   onStartDailyChallenge?: () => void;
   onOpenZoneQuiz?: (quizId: string) => void;
@@ -23,26 +47,26 @@ interface LevelSelectModalProps {
 
 const DIFFICULTY_CONFIG: Record<
   DifficultyLevel,
-  { label: string; badgeClass: string; activeBtnClass: string }
+  { label: string; textClass: string; activeBtnClass: string }
 > = {
   MUDAH: {
     label: 'Mudah',
-    badgeClass: 'bg-emerald-950/80 text-emerald-300 border-emerald-800/80',
+    textClass: 'text-emerald-300',
     activeBtnClass: 'bg-emerald-600 text-white border-emerald-500 shadow-sm',
   },
   SEDANG: {
     label: 'Sedang',
-    badgeClass: 'bg-amber-950/80 text-amber-300 border-amber-800/80',
+    textClass: 'text-amber-300',
     activeBtnClass: 'bg-amber-600 text-white border-amber-500 shadow-sm',
   },
   SULIT: {
     label: 'Sulit',
-    badgeClass: 'bg-orange-950/80 text-orange-300 border-orange-800/80',
+    textClass: 'text-orange-300',
     activeBtnClass: 'bg-orange-600 text-white border-orange-500 shadow-sm',
   },
   MASTER: {
     label: 'Master',
-    badgeClass: 'bg-purple-950/80 text-purple-300 border-purple-800/80',
+    textClass: 'text-purple-300',
     activeBtnClass: 'bg-purple-600 text-white border-purple-500 shadow-sm',
   },
 };
@@ -50,46 +74,79 @@ const DIFFICULTY_CONFIG: Record<
 export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   currentLevelId,
   progress,
+  activeStage,
+  onSelectStage,
   onSelectLevel,
   onStartDailyChallenge,
   onOpenZoneQuiz,
   onClose,
 }) => {
-  const initialZone =
-    ALL_LEVELS.find((l) => l.id === currentLevelId)?.zoneId || 'zone-1';
-  const [selectedZoneId, setSelectedZoneId] = useState<string>(initialZone);
+  const initialStage = activeStage || getStageForLevelId(currentLevelId);
+  const [selectedStage, setSelectedStage] = useState<EducationStage>(initialStage);
+  const [selectedAtpFilter, setSelectedAtpFilter] = useState<string>('ALL');
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel | 'ALL'>('ALL');
 
-  const selectedZone = useMemo(
-    () => ZONES.find((z) => z.id === selectedZoneId) || ZONES[0],
-    [selectedZoneId]
-  );
-  const zoneLevels = useMemo(
-    () => ALL_LEVELS.filter((l) => l.zoneId === selectedZoneId),
-    [selectedZoneId]
-  );
-  const filteredLevels = useMemo(
-    () =>
-      zoneLevels.filter(
-        (l) => selectedDifficulty === 'ALL' || (l.difficulty || 'MUDAH') === selectedDifficulty
-      ),
-    [zoneLevels, selectedDifficulty]
+  const stageMeta = EDUCATION_STAGE_META[selectedStage];
+
+  const stageAtpItems = useMemo(
+    () => CP_ATP_ITEMS.filter((item) => item.stage === selectedStage),
+    [selectedStage]
   );
 
-  const zoneStatsMap = useMemo(() => {
-    const map: Record<string, { total: number; completed: number }> = {};
-    for (const z of ZONES) {
-      map[z.id] = { total: 0, completed: 0 };
+  const stageLevels = useMemo(
+    () => getLevelsForStage(selectedStage),
+    [selectedStage]
+  );
+
+  const activeAtpItem = useMemo(() => {
+    if (selectedAtpFilter === 'ALL') return null;
+    if (selectedAtpFilter.startsWith('FASE_')) return null;
+    return stageAtpItems.find((item) => item.code === selectedAtpFilter) || null;
+  }, [stageAtpItems, selectedAtpFilter]);
+
+  const activeFaseMeta = useMemo(() => {
+    if (selectedAtpFilter.startsWith('FASE_')) {
+      return CURRICULUM_FASE_META[selectedAtpFilter as CurriculumFase] || null;
     }
-    for (const l of ALL_LEVELS) {
-      const bucket = map[l.zoneId];
-      if (bucket) {
-        bucket.total += 1;
-        if (progress.completedLevels[l.id]) bucket.completed += 1;
-      }
+    if (activeAtpItem) {
+      return CURRICULUM_FASE_META[activeAtpItem.fase];
     }
+    return CURRICULUM_FASE_META[stageMeta.phases[0]];
+  }, [selectedAtpFilter, activeAtpItem, stageMeta.phases]);
+
+  const levelsAfterAtpFilter = useMemo(() => {
+    if (selectedAtpFilter === 'ALL') return stageLevels;
+    if (selectedAtpFilter.startsWith('FASE_')) {
+      return stageLevels.filter(
+        (l) => getLevelCurriculumInfo(l.id).fase === selectedAtpFilter
+      );
+    }
+    if (activeAtpItem) {
+      const idSet = new Set(activeAtpItem.mappedLevelIds);
+      return stageLevels.filter((l) => idSet.has(l.id));
+    }
+    return stageLevels;
+  }, [stageLevels, selectedAtpFilter, activeAtpItem]);
+
+  const filteredLevels = useMemo(
+    () =>
+      levelsAfterAtpFilter.filter(
+        (l) => selectedDifficulty === 'ALL' || (l.difficulty || 'MUDAH') === selectedDifficulty
+      ),
+    [levelsAfterAtpFilter, selectedDifficulty]
+  );
+
+  const stageStatsMap = useMemo(() => {
+    const map: Record<
+      EducationStage,
+      { completed: number; total: number; stars: number; maxStars: number; percent: number }
+    > = {
+      SD: getStageProgressStats(progress, 'SD'),
+      SMP: getStageProgressStats(progress, 'SMP'),
+      SMA: getStageProgressStats(progress, 'SMA'),
+    };
     return map;
-  }, [progress.completedLevels]);
+  }, [progress]);
 
   const difficultyCounts = useMemo(() => {
     const counts: Record<DifficultyLevel, number> = {
@@ -98,37 +155,42 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
       SULIT: 0,
       MASTER: 0,
     };
-    for (const l of zoneLevels) {
+    for (const l of levelsAfterAtpFilter) {
       const diff = l.difficulty || 'MUDAH';
       counts[diff] += 1;
     }
     return counts;
-  }, [zoneLevels]);
+  }, [levelsAfterAtpFilter]);
 
   const totalCompleted = useMemo(
     () => Object.keys(progress.completedLevels).length,
     [progress.completedLevels]
   );
 
-  const getZoneIcon = (iconName: string) => {
-    return <ZoneEmblemIcon iconName={iconName} className="w-4 h-4" />;
+  const handleSwitchStage = (stage: EducationStage) => {
+    sounds.playClick();
+    setSelectedStage(stage);
+    setSelectedAtpFilter('ALL');
+    setSelectedDifficulty('ALL');
+    onSelectStage?.(stage);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
-      <div className="game-panel relative w-full max-w-4xl border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+      <div className="game-panel relative w-full max-w-5xl border border-slate-700/85 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[93dvh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800/90 bg-slate-950/75 gap-2 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800/90 bg-slate-950/85 gap-2 shrink-0">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-lg font-bold font-display text-white flex flex-wrap items-center gap-2">
-              <span className="truncate">Peta {ALL_LEVELS.length} Misi Odibot</span>
+            <h2 className="text-sm sm:text-lg font-extrabold font-display text-white flex flex-wrap items-center gap-2">
+              <GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
+              <span className="truncate">Peta Misi SD · SMP · SMA</span>
               <span className="text-slate-600 font-normal" aria-hidden="true">·</span>
               <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums shrink-0">
                 {totalCompleted}/{ALL_LEVELS.length} Selesai
               </span>
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-400 truncate mt-0.5">
-              Setiap zona memiliki misi bertingkat dari Mudah hingga Master
+              Dipisahkan per jenjang pendidikan &amp; disesuaikan dengan CP–ATP Kurikulum Merdeka tiap fase
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -139,7 +201,7 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                   onStartDailyChallenge();
                   onClose();
                 }}
-                className="flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl bg-amber-950/90 hover:bg-amber-900 border border-amber-500/50 text-xs font-bold text-amber-200 transition-colors whitespace-nowrap shrink-0"
+                className="game-btn-secondary flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl bg-amber-950/90 hover:bg-amber-900 border border-amber-500/50 text-xs font-bold text-amber-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title="Mainkan Tantangan Harian Hari Ini"
               >
                 <Calendar className="w-3.5 h-3.5 text-amber-400" />
@@ -151,75 +213,190 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                 sounds.playClick();
                 onClose();
               }}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors shrink-0"
+              className="game-btn-secondary min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Zone Selector Tabs */}
-        <div className="flex items-center gap-1.5 px-3 sm:px-6 py-2 bg-slate-950/50 border-b border-slate-800 overflow-x-auto no-scrollbar shrink-0">
-          {ZONES.map((zone) => {
-            const isSelected = zone.id === selectedZoneId;
-            const stats = zoneStatsMap[zone.id] || { total: 0, completed: 0 };
-            const totalInZone = stats.total;
-            const completedInZone = stats.completed;
+        {/* 1. Primary 3-Stage Education Switcher: SD vs SMP vs SMA */}
+        <div className="grid grid-cols-3 gap-2 px-3 sm:px-6 py-2.5 bg-slate-950/75 border-b border-slate-800 shrink-0">
+          {EDUCATION_STAGES.map((stage) => {
+            const meta = EDUCATION_STAGE_META[stage];
+            const stats = stageStatsMap[stage];
+            const isSelected = selectedStage === stage;
 
             return (
               <button
-                key={zone.id}
-                onClick={() => {
-                  sounds.playClick();
-                  setSelectedZoneId(zone.id);
-                }}
-                className={`flex items-center gap-1.5 sm:gap-2 px-3 py-2 min-h-[38px] text-xs font-semibold rounded-xl whitespace-nowrap transition-all shrink-0 border cursor-pointer ${
+                key={stage}
+                type="button"
+                onClick={() => handleSwitchStage(stage)}
+                style={
                   isSelected
-                    ? 'bg-slate-800/95 text-white border-cyan-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_4px_14px_-4px_rgba(34,211,238,0.28)]'
-                    : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/60 hover:border-slate-700/60'
+                    ? {
+                        borderColor: `${meta.accentHex}aa`,
+                        boxShadow: `0 8px 24px -10px ${meta.accentHex}66`,
+                      }
+                    : undefined
+                }
+                className={`relative rounded-xl border p-2.5 sm:p-3 text-left transition-all cursor-pointer overflow-hidden ${
+                  isSelected
+                    ? 'bg-slate-800/95 text-white'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
                 }`}
               >
-                <span style={{ color: zone.color }}>{getZoneIcon(zone.iconName)}</span>
-                <span>{zone.title.split(':')[0]}</span>
-                <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                  ({completedInZone}/{totalInZone})
-                </span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute inset-x-0 top-0 h-[3px] transition-opacity ${
+                    isSelected ? 'opacity-100' : 'opacity-35'
+                  }`}
+                  style={{ backgroundColor: meta.accentHex }}
+                />
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="inline-block w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: meta.accentHex }}
+                    />
+                    <span className="font-display font-extrabold text-xs sm:text-sm text-white truncate">
+                      Anak {meta.shortLabel}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono font-bold text-slate-300 tabular-nums shrink-0">
+                    {stats.completed}/{stats.total}
+                  </span>
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-semibold mt-0.5 truncate" style={{ color: meta.accentHex }}>
+                  {meta.faseLabel} · {meta.gradeRange}
+                </div>
+                <div className="hidden sm:block text-[10px] text-slate-400 truncate mt-0.5">
+                  {meta.tagline}
+                </div>
               </button>
             );
           })}
         </div>
 
-        {/* Zone Description & Difficulty Filter Bar */}
-        <div className="px-4 sm:px-6 py-2.5 sm:py-3 bg-slate-950/30 border-b border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs shrink-0">
-          <div className="min-w-0 w-full sm:w-auto">
+        {/* 2. Fase & ATP Filter Bar inside active Jenjang */}
+        <div className="flex items-center gap-1.5 px-3 sm:px-6 py-2 bg-slate-950/50 border-b border-slate-800 overflow-x-auto no-scrollbar shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              setSelectedAtpFilter('ALL');
+            }}
+            className={`px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+              selectedAtpFilter === 'ALL'
+                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
+                : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-white'
+            }`}
+          >
+            Semua {stageMeta.shortLabel} ({stageLevels.length})
+          </button>
+
+          {stageMeta.phases.length > 1 &&
+            stageMeta.phases.map((fase) => {
+              const fMeta = CURRICULUM_FASE_META[fase];
+              const count = stageLevels.filter(
+                (l) => getLevelCurriculumInfo(l.id).fase === fase
+              ).length;
+              const isActive = selectedAtpFilter === fase;
+              return (
+                <button
+                  key={fase}
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setSelectedAtpFilter(fase);
+                  }}
+                  className={`px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-slate-800 text-white border-cyan-400/50'
+                      : 'bg-slate-900/50 text-slate-300 border-slate-800 hover:text-white'
+                  }`}
+                >
+                  {fMeta.shortLabel} ({count})
+                </button>
+              );
+            })}
+
+          <div className="h-4 w-px bg-slate-800 mx-1 shrink-0" />
+
+          {stageAtpItems.map((item) => {
+            const doneCount = item.mappedLevelIds.filter((id) =>
+              Boolean(progress.completedLevels[id])
+            ).length;
+            const isActive = selectedAtpFilter === item.code;
+            return (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setSelectedAtpFilter(item.code);
+                }}
+                title={`${item.code}: ${item.elemen}`}
+                className={`px-2.5 py-1.5 min-h-[34px] rounded-xl text-[11px] font-mono font-semibold whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60'
+                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                {item.code} ({doneCount}/{item.mappedLevelIds.length})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3. Active CP & ATP Info Banner + Difficulty Filter */}
+        <div
+          className="px-4 sm:px-6 py-2.5 sm:py-3 border-b border-slate-800 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5 text-xs shrink-0 transition-colors"
+          style={{
+            background: `linear-gradient(90deg, ${stageMeta.accentHex}22 0%, rgba(15,23,42,0.5) 70%)`,
+          }}
+        >
+          <div className="min-w-0 w-full lg:w-auto flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-slate-200 truncate">{selectedZone.title}</span>
-              <span className="text-[11px] text-slate-400 shrink-0">· {zoneLevels.length} Misi</span>
+              <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: stageMeta.accentHex }} />
+              <span className="font-extrabold font-display text-white">
+                {activeAtpItem
+                  ? `${activeAtpItem.code} · ${activeAtpItem.elemen}`
+                  : `${stageMeta.label} · ${activeFaseMeta?.shortLabel || stageMeta.faseLabel}`}
+              </span>
+              <span className="text-[11px] font-mono text-slate-400 shrink-0 tabular-nums">
+                · {levelsAfterAtpFilter.length} Misi
+              </span>
               {onOpenZoneQuiz && (() => {
-                const quiz = getQuizForZone(selectedZone.id === 'zone-ai' ? 'zone-5' : selectedZone.id);
-                if (!quiz) return null;
-                const rec = progress.quizScores?.[quiz.id];
+                const quizId =
+                  activeAtpItem?.quizId || stageAtpItems[0]?.quizId;
+                const rec = quizId ? progress.quizScores?.[quizId] : undefined;
+                if (!quizId) return null;
                 return (
                   <button
                     type="button"
                     onClick={() => {
                       sounds.playClick();
                       onClose();
-                      onOpenZoneQuiz(quiz.id);
+                      onOpenZoneQuiz(quizId);
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-bold text-amber-300 transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-bold text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <OdibotModeIcon name="CURRICULUM" className="w-3.5 h-3.5" />
-                    <span>Kuis Zona{rec ? ` (${rec.bestPercent}%)` : ''}</span>
+                    <span>Kuis ATP{rec ? ` (${rec.bestPercent}%)` : ''}</span>
                   </button>
                 );
               })()}
             </div>
-            <p className="text-slate-400 text-[11px] mt-0.5 line-clamp-2 sm:line-clamp-1">{selectedZone.description}</p>
+            <p className="text-slate-300/95 text-[11px] mt-1 line-clamp-2">
+              {activeAtpItem
+                ? `${activeAtpItem.tujuanPembelajaran} (${activeAtpItem.konsepKunci.join(' · ')})`
+                : activeFaseMeta?.cpUmum || stageMeta.description}
+            </p>
           </div>
 
           {/* Difficulty Filter Tabs */}
-          <div className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 p-1 rounded-xl w-full sm:w-auto overflow-x-auto no-scrollbar shrink-0">
+          <div className="flex items-center gap-1 bg-slate-900/95 border border-slate-800 p-1 rounded-xl w-full lg:w-auto overflow-x-auto no-scrollbar shrink-0">
             <span className="text-[11px] text-slate-500 px-1.5 flex items-center gap-1 shrink-0">
               <Filter className="w-3 h-3" />
             </span>
@@ -228,17 +405,18 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                 sounds.playClick();
                 setSelectedDifficulty('ALL');
               }}
-              className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 ${
+              className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedDifficulty === 'ALL'
                   ? 'bg-cyan-600 text-white shadow-sm'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              Semua ({zoneLevels.length})
+              Semua ({levelsAfterAtpFilter.length})
             </button>
             {(['MUDAH', 'SEDANG', 'SULIT', 'MASTER'] as const).map((diff) => {
               const conf = DIFFICULTY_CONFIG[diff];
               const countInDiff = difficultyCounts[diff];
+              if (countInDiff === 0) return null;
               const isActive = selectedDifficulty === diff;
 
               return (
@@ -248,7 +426,7 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                     sounds.playClick();
                     setSelectedDifficulty(diff);
                   }}
-                  className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 min-h-[32px] rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive ? conf.activeBtnClass : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -260,97 +438,150 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
         </div>
 
         {/* Levels Grid */}
-        <div className="flex-1 p-3 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5 bg-slate-950/40">
-          {filteredLevels.map((lvl) => {
-            const levelProgress = progress.completedLevels[lvl.id];
-            const isCompleted = !!levelProgress;
-            const isCurrent = lvl.id === currentLevelId;
-            const stars = levelProgress ? levelProgress.stars : 0;
-            const diff = lvl.difficulty || 'MUDAH';
-            const diffConf = DIFFICULTY_CONFIG[diff];
-
-            return (
+        <div className="flex-1 p-3 sm:p-5 overflow-y-auto bg-slate-950/45">
+          {filteredLevels.length === 0 ? (
+            <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-slate-800 bg-slate-900/50">
+              <p className="text-sm font-bold text-white font-display">
+                Belum ada misi dengan filter tersebut
+              </p>
               <button
-                key={lvl.id}
+                type="button"
                 onClick={() => {
                   sounds.playClick();
-                  onSelectLevel(lvl);
-                  onClose();
+                  setSelectedDifficulty('ALL');
                 }}
-                className={`game-panel relative p-4 rounded-xl border text-left transition-all duration-150 group flex flex-col justify-between min-h-[135px] hover:-translate-y-0.5 cursor-pointer ${
-                  isCurrent
-                    ? 'border-cyan-400/75 shadow-[0_0_24px_-6px_rgba(34,211,238,0.4)]'
-                    : isCompleted
-                    ? 'border-emerald-500/35 hover:border-cyan-400/50'
-                    : 'border-slate-700/75 hover:border-cyan-500/45'
-                }`}
+                className="mt-3 game-btn-secondary px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-xs font-bold text-cyan-300 cursor-pointer"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">
-                        Level {lvl.levelNumber}
-                      </span>
-                      {/* Difficulty Tag Badge */}
-                      <span
-                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${diffConf.badgeClass}`}
-                      >
-                        {diffConf.label.toUpperCase()}
-                      </span>
-                      {(lvl.gridWidth >= 8 || lvl.gridHeight >= 7) && (
-                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border bg-cyan-950/80 text-cyan-300 border-cyan-700/70">
-                          {lvl.gridWidth}×{lvl.gridHeight}
-                        </span>
-                      )}
-                      {lvl.tiles.some((row) => row.some((t) => t.surprise && !t.surprise.hidden)) && (
-                        <span
-                          className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-fuchsia-950/80 text-fuchsia-300 border-fuchsia-700/70"
-                          title="Misi ini memiliki event kejutan!"
-                        >
-                          ? Kejutan
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Star Rating */}
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3].map((s) => (
-                        <Star
-                          key={s}
-                          className={`w-3.5 h-3.5 ${
-                            s <= stars ? 'text-amber-400 fill-amber-400' : 'text-slate-700'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-
-                  <h3 className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
-                    {lvl.title}
-                  </h3>
-                  <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{lvl.subtitle}</p>
-
-                  {lvl.realWorldCS && (
-                    <div className="text-[10px] text-cyan-400/90 mt-1 truncate">
-                      💡 {lvl.realWorldCS}
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-mono">Maks: {lvl.maxBlocksFor3Stars} balok</span>
-                  {isCompleted ? (
-                    <span className="flex items-center gap-1 text-emerald-400 font-medium">
-                      <CheckCircle className="w-3.5 h-3.5" />
-                      Selesai
-                    </span>
-                  ) : (
-                    <span className="text-cyan-400 font-medium group-hover:underline">Mainkan →</span>
-                  )}
-                </div>
+                Tampilkan Semua ({levelsAfterAtpFilter.length})
               </button>
-            );
-          })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+              {filteredLevels.map((lvl, idx) => {
+                const levelProgress = progress.completedLevels[lvl.id];
+                const isCompleted = !!levelProgress;
+                const isCurrent = lvl.id === currentLevelId;
+                const stars = levelProgress ? levelProgress.stars : 0;
+                const diff = lvl.difficulty || 'MUDAH';
+                const diffConf = DIFFICULTY_CONFIG[diff];
+                const currInfo = getLevelCurriculumInfo(lvl.id);
+                const faseMeta = CURRICULUM_FASE_META[currInfo.fase];
+                const biome = getSectorBiome(lvl.zoneId);
+                const zoneObj = ZONES.find((z) => z.id === lvl.zoneId);
+                const hasVisibleSurprise = lvl.tiles.some((row) =>
+                  row.some((t) => t.surprise && !t.surprise.hidden)
+                );
+                const hasBonus = Boolean(getLevelBonusObjective(lvl));
+                const isBonusDone = Boolean(progress.completedBonusLevels?.[lvl.id]);
+
+                return (
+                  <button
+                    key={lvl.id}
+                    onClick={() => {
+                      sounds.playClick();
+                      onSelectStage?.(selectedStage);
+                      onSelectLevel(lvl);
+                      onClose();
+                    }}
+                    className={`game-panel game-card-interactive relative p-4 rounded-xl border text-left transition-all duration-150 group flex flex-col justify-between min-h-[154px] hover:-translate-y-0.5 cursor-pointer ${
+                      isCurrent
+                        ? 'border-cyan-400/80 shadow-[0_0_26px_-6px_rgba(34,211,238,0.42)]'
+                        : isCompleted
+                        ? 'border-emerald-500/40 hover:border-cyan-400/55'
+                        : 'border-slate-700/75 hover:border-cyan-500/50'
+                    }`}
+                  >
+                    {/* Top Accent Bar colored by Jenjang/Current */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-4 top-0 h-[2px] rounded-b-full opacity-80 group-hover:opacity-100 transition-opacity"
+                      style={{ backgroundColor: isCurrent ? '#22d3ee' : stageMeta.accentHex }}
+                    />
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums min-w-0 truncate">
+                          <span className="font-bold text-white">#{idx + 1}</span>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className="font-bold text-cyan-300">{faseMeta.label}</span>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className="text-slate-300">{currInfo.atpCode}</span>
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className={`font-sans font-bold ${diffConf.textClass}`}>
+                            {diffConf.label}
+                          </span>
+                          {hasVisibleSurprise && (
+                            <span
+                              className="inline-flex items-center gap-0.5 font-sans font-semibold text-fuchsia-300"
+                              title="Misi ini memiliki event kejutan!"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Star Rating */}
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {[1, 2, 3].map((s) => (
+                            <Star
+                              key={s}
+                              className={`w-3.5 h-3.5 ${
+                                s <= stars ? 'text-amber-400 fill-amber-400' : 'text-slate-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <h3 className="text-sm font-bold font-display text-white group-hover:text-cyan-300 transition-colors leading-snug">
+                        {lvl.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">{lvl.subtitle}</p>
+
+                      <div className="text-[10px] mt-1.5 flex items-center gap-1.5 truncate">
+                        <span
+                          className="inline-block w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: biome.accentHex }}
+                        />
+                        <span className="text-slate-300 truncate">
+                          {zoneObj ? zoneObj.title.split(':')[0] : lvl.zoneName} · {currInfo.elemen}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-slate-400 font-mono tabular-nums truncate">
+                          Maks {lvl.maxBlocksFor3Stars} balok
+                        </span>
+                        {hasBonus && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 font-semibold shrink-0 ${
+                              isBonusDone ? 'text-emerald-300' : 'text-amber-300/85'
+                            }`}
+                          >
+                            <Target className="w-3 h-3" />
+                            <span className="text-[10px]">{isBonusDone ? 'Bonus ✓' : 'Bonus'}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {isCompleted ? (
+                        <span className="flex items-center gap-1 text-emerald-400 font-semibold shrink-0">
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          Selesai
+                        </span>
+                      ) : (
+                        <span className="text-cyan-400 font-semibold group-hover:translate-x-0.5 transition-transform shrink-0">
+                          Mainkan →
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

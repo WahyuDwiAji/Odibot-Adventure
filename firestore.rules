@@ -33,7 +33,7 @@ service cloud.firestore {
     }
 
     function isValidSkin(skinId) {
-      return skinId in ['CYAN', 'NEON_VOLT', 'CYBER_PINK', 'EMERALD', 'GOLDEN'];
+      return skinId in ['CYAN', 'NEKO_MOCHI', 'NEON_VOLT', 'DINO_CUB', 'CYBER_PINK', 'COSMIC_BUNNY', 'EMERALD', 'GOLDEN'];
     }
 
     function isValidFase(fase) {
@@ -111,6 +111,9 @@ service cloud.firestore {
           'email',
           'displayName',
           'customSkin',
+          'spentStars',
+          'unlockedShopItems',
+          'equippedItems',
           'currentLevelId',
           'unlockedZones',
           'completedLevels',
@@ -130,6 +133,17 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 40
         && isValidSkin(data.customSkin)
+        && (!('spentStars' in data) || (data.spentStars is int && data.spentStars >= 0 && data.spentStars <= 240))
+        && (!('unlockedShopItems' in data) || (
+          data.unlockedShopItems is list
+          && data.unlockedShopItems.size() <= 20
+          && (data.unlockedShopItems.size() == 0 || (data.unlockedShopItems[0] is string && data.unlockedShopItems[0].size() <= 32))
+        ))
+        && (!('equippedItems' in data) || (
+          data.equippedItems is map
+          && data.equippedItems.size() <= 3
+          && data.equippedItems.keys().hasOnly(['headgear', 'trail', 'companion'])
+        ))
         && data.currentLevelId is string
         && data.currentLevelId.size() >= 1
         && data.currentLevelId.size() <= 32
@@ -506,6 +520,9 @@ service cloud.firestore {
           'email',
           'displayName',
           'customSkin',
+          'spentStars',
+          'unlockedShopItems',
+          'equippedItems',
           'currentLevelId',
           'unlockedZones',
           'completedLevels',

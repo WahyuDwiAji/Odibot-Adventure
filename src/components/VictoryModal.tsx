@@ -1,8 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { BlockCommand, LevelDefinition } from '../types/game';
+import { BlockCommand, LevelDefinition, RobotSkinId } from '../types/game';
 import { sounds } from '../utils/audio';
 import { getLevelThresholds } from '../utils/codeConverter';
-import { Star, ArrowRight, RotateCcw, ListFilter, Code2, Award, CheckCircle, Sparkles, Lightbulb, Swords } from 'lucide-react';
+import {
+  BonusObjectiveDefinition,
+  getBonusObjectiveText,
+} from '../utils/bonusObjectives';
+import { renderVictoryShareCardToCanvas } from '../utils/victoryCardGenerator';
+import { UiLanguage } from '../utils/settings';
+import { getUiText } from '../utils/i18n';
+import {
+  Star,
+  ArrowRight,
+  RotateCcw,
+  ListFilter,
+  Code2,
+  Award,
+  CheckCircle,
+  Sparkles,
+  Lightbulb,
+  Swords,
+  Download,
+  Target,
+} from 'lucide-react';
 import { PeerChallengePayload } from '../utils/challengeShare';
 
 import { AchievementBadgeStatus } from '../data/badges';
@@ -20,6 +40,11 @@ interface VictoryModalProps {
   f2Blocks?: BlockCommand[];
   newlyUnlockedBadges?: AchievementBadgeStatus[];
   activePeerChallenge?: PeerChallengePayload | null;
+  skinId?: RobotSkinId;
+  playerName?: string;
+  bonusObjective?: BonusObjectiveDefinition | null;
+  bonusAchieved?: boolean;
+  uiLanguage?: UiLanguage;
   onOpenChallenge?: () => void;
   onOpenCertificate?: () => void;
   onNextLevel: () => void;
@@ -40,6 +65,11 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   f2Blocks = [],
   newlyUnlockedBadges = [],
   activePeerChallenge = null,
+  skinId = 'CYAN',
+  playerName = 'Odibot Coder',
+  bonusObjective = null,
+  bonusAchieved = false,
+  uiLanguage = 'id',
   onOpenChallenge,
   onOpenCertificate,
   onNextLevel,
@@ -47,7 +77,10 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   onOpenLevelSelect,
   hasNextLevel = true,
 }) => {
+  const isEn = uiLanguage === 'en';
+  const uiText = useMemo(() => getUiText(uiLanguage), [uiLanguage]);
   const [showPython, setShowPython] = useState(false);
+  const [isDownloadingCard, setIsDownloadingCard] = useState(false);
   const [revealedStars, setRevealedStars] = useState(0);
   const [starSequenceDone, setStarSequenceDone] = useState(false);
   const [displayCrystals, setDisplayCrystals] = useState(0);
@@ -111,12 +144,60 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
 
   const progressPercent = Math.round((revealedStars / 3) * 100);
 
-  const motivationMessage =
-    starsEarned === 3
-      ? 'Sempurna! Algoritma paling optimal!'
+  const bonusText = useMemo(
+    () => (bonusObjective ? getBonusObjectiveText(bonusObjective, uiLanguage) : null),
+    [bonusObjective, uiLanguage]
+  );
+
+  const handleDownloadShareCard = () => {
+    if (isDownloadingCard) return;
+    sounds.playClick();
+    setIsDownloadingCard(true);
+    try {
+      const canvas = document.createElement('canvas');
+      renderVictoryShareCardToCanvas(canvas, {
+        level,
+        playerName,
+        skinId,
+        starsEarned,
+        totalBlocksUsed,
+        threeStarLimit,
+        crystalsCollected,
+        totalCrystals,
+        bonusTitle: bonusText?.title,
+        bonusAchieved,
+        pythonCode,
+        lang: uiLanguage,
+      });
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `odibot-victory-${level.id}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+        setIsDownloadingCard(false);
+      }, 'image/png');
+    } catch {
+      setIsDownloadingCard(false);
+    }
+  };
+
+  const motivationMessage = isEn
+    ? starsEarned === 3
+      ? 'Perfect! Optimal algorithm efficiency!'
       : starsEarned === 2
-      ? `Bagus sekali! Kurangi hingga ${threeStarLimit} balok untuk 3★.`
-      : `Misi tuntas! Coba sederhanakan kodemu untuk meraih lebih banyak bintang.`;
+      ? `Great job! Trim to ≤ ${threeStarLimit} blocks for 3★.`
+      : 'Mission clear! Simplify your blocks to earn more stars.'
+    : starsEarned === 3
+    ? 'Sempurna! Algoritma paling optimal!'
+    : starsEarned === 2
+    ? `Bagus sekali! Kurangi hingga ${threeStarLimit} balok untuk 3★.`
+    : `Misi tuntas! Coba sederhanakan kodemu untuk meraih lebih banyak bintang.`;
 
   const reflectionInsight = useMemo(() => {
     let hasLoop = false;
@@ -156,6 +237,22 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
     const expandedActions = estimateActions(mainBlocks);
     const savedBlocks = Math.max(0, expandedActions - totalBlocksUsed);
 
+    if (isEn) {
+      if (hasLoop && savedBlocks >= 2) {
+        return `Loop Efficiency: You compressed ${expandedActions} robot actions into just ${totalBlocksUsed} blocks (saved ${savedBlocks} blocks!).`;
+      }
+      if (hasFunction && f1Blocks.length + f2Blocks.length > 0) {
+        return 'Function Abstraction: You extracted repeated steps into F1/F2 subroutines for cleaner code.';
+      }
+      if (hasLogic) {
+        return 'Adaptive Logic: Odibot sensed tile conditions automatically before choosing each move.';
+      }
+      if (starsEarned === 3) {
+        return `Optimal Algorithm: Your solution meets the 3★ threshold (≤ ${threeStarLimit} blocks).`;
+      }
+      return `Optimization Tip: Look for repeated patterns to compress your code under ${threeStarLimit} blocks.`;
+    }
+
     if (hasLoop && savedBlocks >= 2) {
       return `Efisiensi Loop: Kamu meringkas ${expandedActions} aksi robot menjadi hanya ${totalBlocksUsed} balok (hemat ${savedBlocks} balok!).`;
     }
@@ -169,7 +266,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
       return `Algoritma Optimal: Solusimu memenuhi batas efisiensi tertinggi (≤ ${threeStarLimit} balok).`;
     }
     return `Tips Optimalisasi: Cari pola langkah berulang agar jumlah balok bisa ditekan hingga ≤ ${threeStarLimit} balok.`;
-  }, [mainBlocks, f1Blocks, f2Blocks, totalBlocksUsed, starsEarned, threeStarLimit]);
+  }, [mainBlocks, f1Blocks, f2Blocks, totalBlocksUsed, starsEarned, threeStarLimit, isEn]);
 
   const pythonLines = useMemo(
     () => pythonCode.split('\n').filter((line) => line.trim().length > 0),
@@ -178,7 +275,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/88 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="game-panel relative w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-cyan-500/35 rounded-2xl shadow-2xl p-4 sm:p-6 text-slate-100 flex flex-col animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
+      <div className="game-panel-neon relative w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-cyan-400/40 rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.75)] p-4 sm:p-6 text-slate-100 flex flex-col animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
         {/* Glow backdrop behind stars */}
         <div
           className={`absolute top-0 left-1/2 -translate-x-1/2 w-80 h-36 blur-3xl pointer-events-none transition-all duration-500 ${
@@ -194,7 +291,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         <div className="text-center mb-3 sm:mb-4 relative">
           <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-400 mb-1.5">
             <CheckCircle className="w-3.5 h-3.5" />
-            <span>Misi Berhasil Dituntaskan</span>
+            <span>{uiText.victoryEyebrow}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold font-display text-white">{level.title}</h2>
           <p className="text-xs text-slate-400 mt-0.5">{level.subtitle}</p>
@@ -205,7 +302,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           <div className="flex items-center justify-between text-[11px] mb-1">
             <span className="font-semibold text-slate-300 flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>Progres Bintang Misi</span>
+              <span>{isEn ? 'Mission Star Progress' : 'Progres Bintang Misi'}</span>
             </span>
             <span className="font-mono font-bold text-amber-300 tabular-nums">
               {revealedStars} / 3 ★
@@ -230,7 +327,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             return (
               <div
                 key={starIdx}
-                className={`relative flex flex-col items-center p-2.5 rounded-xl border transition-all duration-300 ${
+                className={`game-card-interactive relative flex flex-col items-center p-2.5 rounded-xl border transition-all duration-300 ${
                   isRevealed
                     ? 'bg-gradient-to-b from-amber-500/20 to-amber-950/50 border-amber-400/70 scale-[1.03] shadow-lg shadow-amber-500/20'
                     : 'bg-slate-950/60 border-slate-800/90 opacity-50'
@@ -257,9 +354,13 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                   }`}
                 >
                   {starIdx === 1
-                    ? 'Misi & Kristal'
+                    ? isEn
+                      ? 'Goal & Crystals'
+                      : 'Misi & Kristal'
                     : starIdx === 2
-                    ? `Efisien (≤ ${twoStarLimit})`
+                    ? isEn
+                      ? `Efficient (≤ ${twoStarLimit})`
+                      : `Efisien (≤ ${twoStarLimit})`
                     : `Optimal (≤ ${threeStarLimit})`}
                 </span>
               </div>
@@ -267,7 +368,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           })}
         </div>
 
-        {/* Motivational Feedback Pill after star sequence */}
+        {/* Motivational Feedback Banner after star sequence */}
         <div
           className={`text-center text-xs font-semibold px-3 py-1.5 rounded-xl border my-1.5 transition-all duration-300 ${
             starSequenceDone
@@ -281,23 +382,67 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
 
         {/* Stats Summary */}
-        <div className="grid grid-cols-2 gap-2 my-1.5 p-3 bg-slate-950/70 border border-slate-800 rounded-xl text-xs">
+        <div className="game-card-interactive grid grid-cols-2 gap-2 my-1.5 p-3 bg-slate-950/75 border border-slate-800 rounded-xl text-xs">
           <div>
-            <span className="text-slate-400">Kristal Terkumpul:</span>
+            <span className="text-slate-400">
+              {isEn ? 'Crystals Collected:' : 'Kristal Terkumpul:'}
+            </span>
             <div className="font-mono font-bold text-amber-400 text-sm tabular-nums">
               {displayCrystals} / {totalCrystals}
             </div>
           </div>
           <div>
-            <span className="text-slate-400">Penggunaan Balok:</span>
+            <span className="text-slate-400">
+              {isEn ? 'Blocks Used:' : 'Penggunaan Balok:'}
+            </span>
             <div className="font-mono font-bold text-cyan-400 text-sm tabular-nums">
-              {displayBlocks} balok{' '}
+              {displayBlocks} {uiText.blocksCountUnit}{' '}
               <span className="text-[11px] font-normal text-slate-500">
-                (maks. {threeStarLimit} untuk 3★)
+                ({isEn ? `max ${threeStarLimit} for 3★` : `maks. ${threeStarLimit} untuk 3★`})
               </span>
             </div>
           </div>
         </div>
+
+        {/* Secondary Bonus Objective Status Card */}
+        {bonusText && (
+          <div
+            className={`my-1.5 p-3 rounded-xl border flex items-start gap-2.5 text-left transition-all ${
+              bonusAchieved
+                ? 'bg-emerald-950/55 border-emerald-400/60 text-emerald-100 shadow-lg shadow-emerald-500/10'
+                : 'bg-slate-950/65 border-slate-800 text-slate-300'
+            }`}
+          >
+            <Target
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                bonusAchieved ? 'text-emerald-300' : 'text-slate-500'
+              }`}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white">
+                  {bonusText.title}
+                </span>
+                <span
+                  className={`text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                    bonusAchieved ? 'text-emerald-300' : 'text-slate-400'
+                  }`}
+                >
+                  {bonusAchieved
+                    ? isEn
+                      ? 'Bonus Cleared!'
+                      : 'Bonus Tercapai!'
+                    : isEn
+                    ? 'Optional Target'
+                    : 'Target Opsional'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-300/90 mt-0.5 leading-snug">
+                {bonusText.description}
+              </p>
+            </div>
+          </div>
+        )}
 
         {/* Newly Unlocked Achievement Badges */}
         {newlyUnlockedBadges.length > 0 && (
@@ -305,10 +450,12 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Lencana Prestasi Baru Terbuka!</span>
+                <span>
+                  {isEn ? 'New Achievement Badge Unlocked!' : 'Lencana Prestasi Baru Terbuka!'}
+                </span>
               </div>
               <span className="text-[11px] font-mono font-bold text-amber-300 tabular-nums shrink-0">
-                +{newlyUnlockedBadges.length} Lencana
+                +{newlyUnlockedBadges.length} {isEn ? 'Badges' : 'Lencana'}
               </span>
             </div>
             <div className="space-y-2">
@@ -325,13 +472,12 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                       <BadgeIcon name={badge.icon} className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 flex-1 text-left">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-white truncate">
                           {badge.title}
                         </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${style.pillClass}`}
-                        >
+                        <span className="text-slate-600" aria-hidden="true">·</span>
+                        <span className="text-[10px] font-mono uppercase tracking-wider font-semibold text-amber-200/90">
                           {badge.category}
                         </span>
                       </div>
@@ -351,7 +497,9 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           <div>
             <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300 mb-1">
               <Award className="w-4 h-4 text-blue-400 shrink-0" />
-              <span>Konsep Koding: {level.conceptTitle}</span>
+              <span>
+                {isEn ? 'Coding Concept' : 'Konsep Koding'}: {level.conceptTitle}
+              </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
               {level.conceptExplanation}
@@ -374,10 +522,14 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           >
             <span className="flex items-center gap-1.5 text-amber-300 font-mono font-semibold">
               <Code2 className="w-4 h-4 shrink-0" />
-              <span>Padanan Python ({pythonLines.length} baris)</span>
+              <span>
+                {isEn
+                  ? `Python Equivalent (${pythonLines.length} lines)`
+                  : `Padanan Python (${pythonLines.length} baris)`}
+              </span>
             </span>
             <span className="text-[11px] text-cyan-300 font-semibold">
-              {showPython ? 'Sembunyikan' : 'Lihat Semua'}
+              {showPython ? uiText.hidePython : uiText.viewPython}
             </span>
           </button>
 
@@ -408,50 +560,71 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
               <div className="min-w-0">
                 <div className="font-bold truncate">
                   {totalBlocksUsed < activePeerChallenge.targetBlocks
-                    ? `Rekor ${activePeerChallenge.challengerName} Terlampaui!`
+                    ? isEn
+                      ? `Beat ${activePeerChallenge.challengerName}'s Record!`
+                      : `Rekor ${activePeerChallenge.challengerName} Terlampaui!`
                     : totalBlocksUsed === activePeerChallenge.targetBlocks
-                    ? `Skor Imbang dengan ${activePeerChallenge.challengerName}!`
+                    ? isEn
+                      ? `Tied with ${activePeerChallenge.challengerName}!`
+                      : `Skor Imbang dengan ${activePeerChallenge.challengerName}!`
+                    : isEn
+                    ? `Duel Target from ${activePeerChallenge.challengerName}`
                     : `Target Duel dari ${activePeerChallenge.challengerName}`}
                 </div>
                 <div className="text-[11px] opacity-85">
-                  Kamu: {totalBlocksUsed} balok · Target: {activePeerChallenge.targetBlocks} balok
+                  {isEn
+                    ? `You: ${totalBlocksUsed} blocks · Target: ${activePeerChallenge.targetBlocks} blocks`
+                    : `Kamu: ${totalBlocksUsed} balok · Target: ${activePeerChallenge.targetBlocks} balok`}
                 </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* Quick Share & Certificate Actions */}
-        {(onOpenChallenge || onOpenCertificate) && (
-          <div className="flex items-center justify-center gap-2 mt-2">
-            {onOpenChallenge && !level.id.startsWith('sandbox-') && !level.id.startsWith('daily-') && (
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  onOpenChallenge();
-                }}
-                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/35 text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Swords className="w-3.5 h-3.5" />
-                <span>Tantang Teman</span>
-              </button>
-            )}
-            {onOpenCertificate && (
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  onOpenCertificate();
-                }}
-                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-500/35 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
-              >
-                <Award className="w-3.5 h-3.5" />
-                <span>Lihat Sertifikat</span>
-              </button>
-            )}
-          </div>
-        )}
+        {/* Quick Share Card, Challenge & Certificate Actions */}
+        <div className="flex items-center justify-center gap-2 mt-2 flex-wrap">
+          <button
+            type="button"
+            onClick={handleDownloadShareCard}
+            disabled={isDownloadingCard}
+            className="game-btn-secondary flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-500/40 text-xs font-semibold text-emerald-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+            title={
+              isEn
+                ? 'Download 1200x675 PNG achievement card'
+                : 'Unduh kartu pencapaian PNG 1200x675 siap bagikan'
+            }
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span>{isDownloadingCard ? uiText.downloadingCard : uiText.shareCardBtn}</span>
+          </button>
+
+          {onOpenChallenge && !level.id.startsWith('sandbox-') && !level.id.startsWith('daily-') && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenChallenge();
+              }}
+              className="game-btn-secondary flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/35 text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+            >
+              <Swords className="w-3.5 h-3.5" />
+              <span>{uiText.challengeFriendBtn}</span>
+            </button>
+          )}
+          {onOpenCertificate && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenCertificate();
+              }}
+              className="game-btn-secondary flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-500/35 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+            >
+              <Award className="w-3.5 h-3.5" />
+              <span>{uiText.certificateBtn}</span>
+            </button>
+          )}
+        </div>
 
         {/* Action CTAs */}
         <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-800/90">
@@ -461,7 +634,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
               onReplay();
             }}
             className="game-btn-secondary min-h-[44px] min-w-[44px] flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white rounded-xl transition-all active:scale-95 cursor-pointer"
-            title="Mainkan Lagi"
+            title={uiText.replayMission}
           >
             <RotateCcw className="w-4 h-4" />
           </button>
@@ -474,7 +647,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             className="game-btn-secondary flex-1 min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <ListFilter className="w-4 h-4 text-cyan-400" />
-            <span>Daftar Level</span>
+            <span>{uiText.allMissions}</span>
           </button>
 
           <button
@@ -484,7 +657,13 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             }}
             className="game-btn-primary flex-1 min-h-[44px] py-2.5 px-4 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold font-display text-xs rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <span>{hasNextLevel ? 'Misi Berikutnya' : 'Pilih Misi Lain'}</span>
+            <span>
+              {hasNextLevel
+                ? uiText.nextMission
+                : isEn
+                ? 'Choose Other Mission'
+                : 'Pilih Misi Lain'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

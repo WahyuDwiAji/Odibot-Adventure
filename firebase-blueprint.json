@@ -20,7 +20,7 @@
         "skinId": {
           "type": "string",
           "description": "Selected Odibot robot skin.",
-          "enum": ["CYAN", "NEON_VOLT", "CYBER_PINK", "EMERALD", "GOLDEN"]
+          "enum": ["CYAN", "NEKO_MOCHI", "NEON_VOLT", "DINO_CUB", "CYBER_PINK", "COSMIC_BUNNY", "EMERALD", "GOLDEN"]
         },
         "badgeCount": {
           "type": "integer",
@@ -87,7 +87,19 @@
         "customSkin": {
           "type": "string",
           "description": "Selected Odibot robot skin.",
-          "enum": ["CYAN", "NEON_VOLT", "CYBER_PINK", "EMERALD", "GOLDEN"]
+          "enum": ["CYAN", "NEKO_MOCHI", "NEON_VOLT", "DINO_CUB", "CYBER_PINK", "COSMIC_BUNNY", "EMERALD", "GOLDEN"]
+        },
+        "spentStars": {
+          "type": "integer",
+          "description": "Total stars spent in Odibot Star Exchange Shop (0 to 240)."
+        },
+        "unlockedShopItems": {
+          "type": "array",
+          "description": "List of unlocked Star Exchange shop item IDs (max 20 items)."
+        },
+        "equippedItems": {
+          "type": "object",
+          "description": "Map of equipped shop item slots { headgear, trail, companion }."
         },
         "currentLevelId": {
           "type": "string",
@@ -470,7 +482,7 @@
         },
         "skinId": {
           "type": "string",
-          "enum": ["CYAN", "NEON_VOLT", "CYBER_PINK", "EMERALD", "GOLDEN"]
+          "enum": ["CYAN", "NEKO_MOCHI", "NEON_VOLT", "DINO_CUB", "CYBER_PINK", "COSMIC_BUNNY", "EMERALD", "GOLDEN"]
         },
         "score": {
           "type": "integer"
