@@ -87,6 +87,20 @@ export const loadLiveQuizModal = () =>
   retryDynamicImport(() =>
     import('../components/LiveQuizModal').then((m) => ({ default: m.LiveQuizModal }))
   );
+export const loadMissionBriefingModal = () =>
+  retryDynamicImport(() =>
+    import('../components/MissionBriefingModal').then((m) => ({
+      default: m.MissionBriefingModal,
+    }))
+  );
+export const loadCertificateModal = () =>
+  retryDynamicImport(() =>
+    import('../components/CertificateModal').then((m) => ({ default: m.CertificateModal }))
+  );
+export const loadChallengeModal = () =>
+  retryDynamicImport(() =>
+    import('../components/ChallengeModal').then((m) => ({ default: m.ChallengeModal }))
+  );
 
 let idlePrefetchStarted = false;
 let playingPrefetchStarted = false;

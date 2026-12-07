@@ -1,20 +1,21 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { CommandType, Direction, LevelDefinition, RobotSkinId, TileData } from '../types/game';
+import { GhostPathPoint } from '../utils/simulation';
 import { ROBOT_SKINS } from '../data/skins';
 import { OdibotMascot } from './OdibotMascot';
 import { sounds } from '../utils/audio';
+import { UiThemeMode } from '../utils/settings';
+import { CommandBlockIcon, OdibotModeIcon } from './OdibotIcons';
 import {
   RotateCw,
   ZoomIn,
   ZoomOut,
   Maximize2,
-  ArrowUp,
-  RotateCcw,
-  ArrowUpRight,
-  Sparkles,
   Gamepad2,
   Layers,
   Volume2,
+  LocateFixed,
+  Minimize2,
 } from 'lucide-react';
 
 interface Particle {
@@ -76,7 +77,7 @@ interface RobotVisualState {
   commandPulse: number;
   commandLabel: string;
   lastActionType: string;
-  pendingBurst: 'MOVE' | 'JUMP' | 'LAND' | 'COLLECT' | 'SWITCH' | 'COMMAND' | null;
+  pendingBurst: 'MOVE' | 'JUMP' | 'LAND' | 'COLLECT' | 'SWITCH' | 'COMMAND' | 'PORTAL' | 'CHARGER' | 'CRATE' | null;
   trailCooldown: number;
   blinkTimer: number;
   isBlinking: boolean;
@@ -98,6 +99,16 @@ interface IsometricCanvasProps {
   autoRunEnabled?: boolean;
   isPaused?: boolean;
   colorblindMode?: boolean;
+  uiTheme?: UiThemeMode;
+  ghostPath?: {
+    points: GhostPathPoint[];
+    success: boolean;
+    failureCoord?: { x: number; y: number };
+  } | null;
+  errorTile?: { x: number; y: number } | null;
+  simulationSpeed?: number;
+  surpriseEventTick?: { id: string; x: number; y: number; tick: number } | null;
+  batteryLevel?: number | null;
 }
 
 const DIR_ANGLES: Record<Direction, number> = {
@@ -155,6 +166,12 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
   autoRunEnabled = false,
   isPaused = false,
   colorblindMode = false,
+  uiTheme = 'neon',
+  ghostPath = null,
+  errorTile = null,
+  simulationSpeed = 1,
+  surpriseEventTick = null,
+  batteryLevel = null,
 }) => {
   const victoryActive = Boolean(isVictory || celebratingVictory);
   const isThinking = Boolean(
@@ -169,9 +186,23 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
   const [zoom, setZoom] = useState(1);
   const panRef = useRef({ x: 0, y: 0 });
   const [rotationAngle, setRotationAngle] = useState(0); // 0, 90, 180, 270
+  const [followRobot, setFollowRobot] = useState(false);
+  const followRobotRef = useRef(false);
+  followRobotRef.current = followRobot;
   const [showDPad, setShowDPad] = useState(false);
+  const [showMinimap, setShowMinimap] = useState(
+    () => level.gridWidth >= 7 || level.gridHeight >= 6
+  );
   const [isGreetingVoice, setIsGreetingVoice] = useState(false);
   const greetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevSurpriseTickRef = useRef<number>(0);
+
+  useEffect(() => {
+    panRef.current = { x: 0, y: 0 };
+    setZoom(1);
+    setFollowRobot(false);
+    setShowMinimap(level.gridWidth >= 7 || level.gridHeight >= 6);
+  }, [level.id, level.gridWidth, level.gridHeight]);
 
   useEffect(() => {
     return () => {
@@ -379,20 +410,48 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
       r.gridY = curr.y;
       r.gridH = curr.height;
 
+      const movedDist = Math.abs(prev.x - curr.x) + Math.abs(prev.y - curr.y);
       r.isMoving = true;
       r.isJumping = activeAction === 'JUMP';
       r.animProgress = 0;
       r.trailCooldown = 0;
-      r.pendingBurst = r.isJumping ? 'JUMP' : 'MOVE';
+      if (movedDist > 1) {
+        r.pendingBurst = 'PORTAL';
+        r.actionPulse = 1;
+      } else {
+        r.pendingBurst = r.isJumping ? 'JUMP' : 'MOVE';
+      }
     }
   }, [robotState, activeAction, tiles]);
 
-  // Trigger expressive collect / switch particle animations whenever tiles change on those actions
+  // Trigger expressive collect / switch / charger / crate particle animations whenever tiles change
   useEffect(() => {
-    if (prevTilesRef.current === tiles) return;
+    const oldTiles = prevTilesRef.current;
+    if (oldTiles === tiles) return;
     prevTilesRef.current = tiles;
     const r = visualRobotRef.current;
-    if (activeAction === 'COLLECT') {
+
+    let chargerJustUsed = false;
+    let crateMoved = false;
+    for (let y = 0; y < tiles.length; y++) {
+      for (let x = 0; x < (tiles[y]?.length || 0); x++) {
+        const oldT = oldTiles[y]?.[x];
+        const newT = tiles[y]?.[x];
+        if (!oldT || !newT) continue;
+        if (newT.type === 'CHARGER' && !oldT.isChargerUsed && newT.isChargerUsed) {
+          chargerJustUsed = true;
+        }
+        if (Boolean(oldT.hasCrate) !== Boolean(newT.hasCrate)) {
+          crateMoved = true;
+        }
+      }
+    }
+
+    if (chargerJustUsed) {
+      r.actionPulse = 1;
+      r.lastActionType = 'CHARGER';
+      r.pendingBurst = 'CHARGER';
+    } else if (activeAction === 'COLLECT') {
       r.actionPulse = 1;
       r.lastActionType = 'COLLECT';
       r.pendingBurst = 'COLLECT';
@@ -400,6 +459,9 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
       r.actionPulse = 1;
       r.lastActionType = 'TOGGLE_SWITCH';
       r.pendingBurst = 'SWITCH';
+    } else if (crateMoved) {
+      r.lastActionType = 'CRATE';
+      r.pendingBurst = 'CRATE';
     }
   }, [tiles, activeAction]);
 
@@ -455,6 +517,17 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     }
   }, [victoryActive, spawnFireworkBurst]);
 
+  // Surprise celebration particle burst trigger
+  useEffect(() => {
+    if (!surpriseEventTick || surpriseEventTick.tick === prevSurpriseTickRef.current) return;
+    prevSurpriseTickRef.current = surpriseEventTick.tick;
+    const { width, height } = canvasSizeRef.current;
+    const w = width || 420;
+    const h = height || 320;
+    spawnFireworkBurst(w * 0.5, h * 0.42, '#EC4899', '#FDE047');
+    spawnParticles(w * 0.5, h * 0.48, 22, ['#F472B6', '#FDE047', '#22D3EE', '#FFFFFF'], 'star');
+  }, [surpriseEventTick, spawnFireworkBurst, spawnParticles]);
+
   const canvasSizeRef = useRef({ width: 0, height: 0, dpr: 1 });
   const renderStateRef = useRef({
     level,
@@ -468,6 +541,10 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     perspectiveMode,
     activeSkin,
     colorblindMode,
+    uiTheme,
+    ghostPath,
+    errorTile,
+    simulationSpeed,
   });
   renderStateRef.current = {
     level,
@@ -481,6 +558,10 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     perspectiveMode,
     activeSkin,
     colorblindMode,
+    uiTheme,
+    ghostPath,
+    errorTile,
+    simulationSpeed,
   };
 
   // Measure canvas container ONLY on actual resize (zero layout thrashing inside rAF!)
@@ -572,8 +653,13 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         perspectiveMode: curPerspective,
         activeSkin: curSkin,
         colorblindMode: curColorblind,
+        uiTheme: curUiTheme,
+        ghostPath: curGhostPath,
+        errorTile: curErrorTile,
+        simulationSpeed: curSimSpeed,
       } = renderStateRef.current;
       const curPan = panRef.current;
+      const isNeonScene = curUiTheme === 'neon';
 
       if (curVictory) {
         victoryElapsedRef.current += dt;
@@ -582,20 +668,56 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // 1. Draw Deep Space Background
-      ctx.fillStyle = '#080C16';
+      // 1. Draw Deep Space / Modern Neon Obsidian Background
+      ctx.fillStyle = isNeonScene ? '#030612' : '#080C16';
       ctx.fillRect(0, 0, width, height);
 
+      if (isNeonScene) {
+        const neonGlow = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.52,
+          Math.min(width, height) * 0.06,
+          width * 0.5,
+          height * 0.52,
+          Math.max(width, height) * 0.65
+        );
+        neonGlow.addColorStop(0, 'rgba(6, 182, 212, 0.14)');
+        neonGlow.addColorStop(0.55, 'rgba(16, 185, 129, 0.06)');
+        neonGlow.addColorStop(1, 'rgba(3, 6, 18, 0)');
+        ctx.fillStyle = neonGlow;
+        ctx.fillRect(0, 0, width, height);
+      } else {
+        const classicSpotlight = ctx.createRadialGradient(
+          width * 0.5,
+          height * 0.5,
+          Math.min(width, height) * 0.08,
+          width * 0.5,
+          height * 0.5,
+          Math.max(width, height) * 0.68
+        );
+        classicSpotlight.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
+        classicSpotlight.addColorStop(0.55, 'rgba(30, 58, 138, 0.07)');
+        classicSpotlight.addColorStop(1, 'rgba(8, 12, 22, 0)');
+        ctx.fillStyle = classicSpotlight;
+        ctx.fillRect(0, 0, width, height);
+      }
+
       // Starry dust particles in background
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
       for (let i = 0; i < 36; i++) {
         const sx = (i * 123.45 + animTimeRef.current * 4) % width;
         const sy = (i * 267.89) % height;
         const size = i % 3 === 0 ? 1.5 : 1;
+        ctx.fillStyle = isNeonScene
+          ? i % 4 === 0
+            ? 'rgba(34, 211, 238, 0.5)'
+            : i % 5 === 0
+            ? 'rgba(52, 211, 153, 0.45)'
+            : 'rgba(255, 255, 255, 0.35)'
+          : 'rgba(255, 255, 255, 0.4)';
         ctx.fillRect(sx, sy, size, size);
       }
 
-      // Dynamic auto-fit zoom based on level grid dimensions (responsive for mobile & desktop)
+      // Dynamic auto-fit zoom based on level grid dimensions (responsive for mobile & desktop, including 12x8 wide maps)
       const gridSpanX =
         curPerspective === 'TOP_DOWN'
           ? curLevel.gridWidth * 58
@@ -604,13 +726,13 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         curPerspective === 'TOP_DOWN'
           ? curLevel.gridHeight * 58
           : (curLevel.gridWidth + curLevel.gridHeight) * 17 + 72;
-      const pad = width < 480 ? 28 : 48;
+      const pad = width < 480 ? 24 : 44;
       const autoFit = Math.min(1.0, (width - pad) / gridSpanX, (height - pad) / gridSpanY);
-      const effectiveZoom = curZoom * Math.max(0.42, autoFit);
+      const effectiveZoom = curZoom * Math.max(0.24, autoFit);
 
       // Camera view center (centered with slight upward bias so lower destination tiles are never hidden)
-      const centerX = width / 2 + curPan.x;
-      const centerY = height / 2 + curPan.y - (curPerspective === 'ISO' ? 12 : 0);
+      let centerX = width / 2 + curPan.x;
+      let centerY = height / 2 + curPan.y - (curPerspective === 'ISO' ? 12 : 0);
 
       ctx.save();
       ctx.translate(centerX, centerY);
@@ -710,7 +832,9 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
       }
 
       if (r.animProgress < 1) {
-        const animSpeed = r.isJumping ? (curSimulating ? 4.4 : 5.4) : curSimulating ? 5.5 : 7.0;
+        const speedMult = curSimulating ? Math.max(0.55, Math.min(2.1, curSimSpeed || 1)) : 1;
+        const animSpeed =
+          (r.isJumping ? (curSimulating ? 4.4 : 5.4) : curSimulating ? 5.5 : 7.0) * speedMult;
         r.animProgress = Math.min(1, r.animProgress + dt * animSpeed);
 
         const t = r.animProgress;
@@ -772,6 +896,16 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
 
       const robotScreen = toScreen(curX, curY, curH);
 
+      // Smoothly pan camera to follow Odibot when followRobot is toggled on
+      if (followRobotRef.current && !isDraggingRef.current) {
+        const targetPanX = -robotScreen.x * effectiveZoom;
+        const targetPanY = -robotScreen.y * effectiveZoom + (curPerspective === 'ISO' ? 12 : 0);
+        curPan.x += (targetPanX - curPan.x) * Math.min(1, dt * 6);
+        curPan.y += (targetPanY - curPan.y) * Math.min(1, dt * 6);
+        centerX = width / 2 + curPan.x;
+        centerY = height / 2 + curPan.y - (curPerspective === 'ISO' ? 12 : 0);
+      }
+
       // Emit world-synced screen-space motion & action particles at Odibot's exact rendered position
       const rxScreen = centerX + robotScreen.x * effectiveZoom;
       const ryScreen = centerY + (robotScreen.y - r.jumpArc - actionLift) * effectiveZoom;
@@ -797,6 +931,38 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             color: '#10B981',
             alpha: 0.85,
           });
+        } else if (burst === 'PORTAL') {
+          spawnParticles(rxScreen, ryScreen - 14 * effectiveZoom, 18, ['#C084FC', '#22D3EE', '#F0ABFC', '#FFFFFF'], 'star');
+          fireworkRingsRef.current.push(
+            {
+              x: rxScreen,
+              y: ryScreen - 6 * effectiveZoom,
+              radius: 4,
+              maxRadius: 42 * effectiveZoom,
+              color: '#A855F7',
+              alpha: 0.95,
+            },
+            {
+              x: rxScreen,
+              y: ryScreen - 6 * effectiveZoom,
+              radius: 2,
+              maxRadius: 28 * effectiveZoom,
+              color: '#22D3EE',
+              alpha: 0.85,
+            }
+          );
+        } else if (burst === 'CHARGER') {
+          spawnParticles(rxScreen, ryScreen - 12 * effectiveZoom, 16, ['#84CC16', '#22D3EE', '#FDE047', '#FFFFFF'], 'spark');
+          fireworkRingsRef.current.push({
+            x: rxScreen,
+            y: ryScreen - 6 * effectiveZoom,
+            radius: 5,
+            maxRadius: 36 * effectiveZoom,
+            color: '#84CC16',
+            alpha: 0.9,
+          });
+        } else if (burst === 'CRATE') {
+          spawnParticles(rxScreen, ryScreen + 2, 10, ['#FB923C', '#CBD5E1', '#FDE68A'], 'circle');
         } else if (burst === 'COMMAND') {
           spawnParticles(rxScreen, ryScreen - 34 * effectiveZoom, 6, [curSkin.accentColor, curSkin.visorColor, '#E879F9'], 'spark');
           fireworkRingsRef.current.push({
@@ -987,10 +1153,22 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             ctx.fillText('⚡', screenX, screenY);
           } else {
             // Standard PATH
-            ctx.fillStyle = h > 0 ? '#1E293B' : '#0F172A';
+            ctx.fillStyle = isNeonScene
+              ? h > 0
+                ? '#0C1A32'
+                : '#060D1E'
+              : h > 0
+              ? '#1E293B'
+              : '#0F172A';
             ctx.fill();
-            ctx.strokeStyle = h > 0 ? '#475569' : '#1E293B';
-            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = isNeonScene
+              ? h > 0
+                ? 'rgba(52, 211, 153, 0.72)'
+                : 'rgba(34, 211, 238, 0.48)'
+              : h > 0
+              ? '#475569'
+              : '#1E293B';
+            ctx.lineWidth = isNeonScene ? 1.8 : 1.5;
             ctx.stroke();
           }
 
@@ -1016,6 +1194,23 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
           ctx.textAlign = 'left';
           ctx.fillText(`${gx},${gy}`, screenX - half + 4, screenY + half - 4);
 
+          if (tile.surprise && !tile.surprise.triggered && !tile.surprise.hidden) {
+            const pulse = (Math.sin(animTimeRef.current * 4.5) + 1) * 0.5;
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, 10 + pulse * 3, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(236, 72, 153, ${0.22 + pulse * 0.18})`;
+            ctx.fill();
+            ctx.strokeStyle = '#F472B6';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            ctx.fillStyle = '#FDE047';
+            ctx.font = 'bold 13px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('?', screenX, screenY);
+          }
+
           ctx.restore();
           return;
         }
@@ -1033,9 +1228,9 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
           ctx.lineTo(screenX, screenY + h2 + sideH);
           ctx.lineTo(screenX - w2, screenY + sideH);
           ctx.closePath();
-          ctx.fillStyle = '#111827';
+          ctx.fillStyle = isNeonScene ? '#071124' : '#111827';
           ctx.fill();
-          ctx.strokeStyle = '#1F2937';
+          ctx.strokeStyle = isNeonScene ? 'rgba(34, 211, 238, 0.32)' : '#1F2937';
           ctx.lineWidth = 1;
           ctx.stroke();
 
@@ -1046,9 +1241,9 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
           ctx.lineTo(screenX + w2, screenY + sideH);
           ctx.lineTo(screenX, screenY + h2 + sideH);
           ctx.closePath();
-          ctx.fillStyle = '#1F2937';
+          ctx.fillStyle = isNeonScene ? '#0B1933' : '#1F2937';
           ctx.fill();
-          ctx.strokeStyle = '#374151';
+          ctx.strokeStyle = isNeonScene ? 'rgba(52, 211, 153, 0.36)' : '#374151';
           ctx.lineWidth = 1;
           ctx.stroke();
         }
@@ -1224,12 +1419,53 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             break;
           }
           default: {
-            ctx.fillStyle = h > 0 ? '#1E293B' : '#0F172A';
+            ctx.fillStyle = isNeonScene
+              ? h > 0
+                ? '#0C1A32'
+                : '#060D1E'
+              : h > 0
+              ? '#1E293B'
+              : '#0F172A';
             ctx.fill();
-            ctx.strokeStyle = h > 0 ? '#475569' : '#1E293B';
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = isNeonScene
+              ? h > 0
+                ? 'rgba(52, 211, 153, 0.72)'
+                : 'rgba(34, 211, 238, 0.45)'
+              : h > 0
+              ? '#475569'
+              : '#1E293B';
+            ctx.lineWidth = isNeonScene ? 1.5 : 1;
             ctx.stroke();
           }
+        }
+
+        // Shimmering '?' Mystery Beacon on surprise tiles (unless hidden: true)
+        if (tile.surprise && !tile.surprise.triggered && !tile.surprise.hidden) {
+          const pulse = (Math.sin(animTimeRef.current * 4.5) + 1) * 0.5;
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(screenX, screenY, w2 * (0.44 + pulse * 0.08), h2 * (0.44 + pulse * 0.08), 0, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(236, 72, 153, ${0.22 + pulse * 0.2})`;
+          ctx.fill();
+          ctx.strokeStyle = '#F472B6';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          const floatY = screenY - 12 - pulse * 3;
+          ctx.beginPath();
+          ctx.arc(screenX, floatY, 8.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#831843';
+          ctx.fill();
+          ctx.strokeStyle = '#FDE047';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('?', screenX, floatY + 0.5);
+          ctx.restore();
         }
       };
 
@@ -2326,6 +2562,189 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         }
       }
 
+      // 3b. Live Ghost Path Preview while building blocks (hidden during active playback/victory)
+      if (!curSimulating && !curVictory && curGhostPath && curGhostPath.points.length > 0) {
+        const pts = curGhostPath.points;
+        const screenPts = pts.map((pt) => toScreen(pt.x, pt.y, pt.height));
+        const hasFailEnd = pts[pts.length - 1]?.status === 'FAIL' || Boolean(curGhostPath.failureCoord);
+
+        ctx.save();
+        const portalJumps: Array<{ from: { x: number; y: number }; to: { x: number; y: number } }> = [];
+        if (screenPts.length > 1) {
+          ctx.beginPath();
+          screenPts.forEach((sp, i) => {
+            const sy = curPerspective === 'ISO' ? sp.y - 2 : sp.y;
+            if (i === 0) {
+              ctx.moveTo(sp.x, sy);
+            } else {
+              const prevPt = pts[i - 1];
+              const currPt = pts[i];
+              const isTeleportJump =
+                Math.abs(currPt.x - prevPt.x) + Math.abs(currPt.y - prevPt.y) > 1;
+              if (isTeleportJump) {
+                const prevSp = screenPts[i - 1];
+                const prevSy = curPerspective === 'ISO' ? prevSp.y - 2 : prevSp.y;
+                portalJumps.push({
+                  from: { x: prevSp.x, y: prevSy },
+                  to: { x: sp.x, y: sy },
+                });
+                ctx.moveTo(sp.x, sy);
+              } else {
+                ctx.lineTo(sp.x, sy);
+              }
+            }
+          });
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = -(animTimeRef.current * 18) % 22;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = curGhostPath.success
+            ? 'rgba(52, 211, 153, 0.88)'
+            : hasFailEnd
+            ? 'rgba(251, 113, 133, 0.78)'
+            : 'rgba(34, 211, 238, 0.78)';
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Violet teleport ring markers on portal entry & exit waypoints
+        for (const jump of portalJumps) {
+          for (const endpt of [jump.from, jump.to]) {
+            ctx.beginPath();
+            ctx.arc(endpt.x, endpt.y, 6, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+            ctx.fill();
+            ctx.strokeStyle = '#C084FC';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+
+        // Waypoint dots
+        for (let i = 1; i < screenPts.length - 1; i++) {
+          const sp = screenPts[i];
+          const sy = curPerspective === 'ISO' ? sp.y - 2 : sp.y;
+          ctx.beginPath();
+          ctx.arc(sp.x, sy, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = curGhostPath.success
+            ? 'rgba(110, 231, 183, 0.85)'
+            : 'rgba(103, 232, 249, 0.85)';
+          ctx.fill();
+        }
+
+        // End-of-preview badge (either checkmark/ring if reaches goal, or directional arrow / mini warning)
+        const lastPt = pts[pts.length - 1];
+        const lastSp = screenPts[screenPts.length - 1];
+        const endY = curPerspective === 'ISO' ? lastSp.y - 2 : lastSp.y;
+        const pulseScale = 1 + Math.sin(animTimeRef.current * 4.5) * 0.12;
+
+        if (lastPt.status === 'FAIL') {
+          ctx.beginPath();
+          ctx.arc(lastSp.x, endY, 7 * pulseScale, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+          ctx.fill();
+          ctx.strokeStyle = '#FDA4AF';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(lastSp.x, endY, (curGhostPath.success ? 8.5 : 6.5) * pulseScale, 0, Math.PI * 2);
+          ctx.fillStyle = curGhostPath.success
+            ? 'rgba(16, 185, 129, 0.28)'
+            : 'rgba(34, 211, 238, 0.22)';
+          ctx.fill();
+          ctx.strokeStyle = curGhostPath.success ? '#6EE7B7' : '#67E8F9';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Small ghost direction chevron inside endpoint circle
+          const dirAngle = DIR_ANGLES[lastPt.dir];
+          let screenArrowAngle = dirAngle;
+          if (curPerspective === 'ISO') {
+            const vec =
+              lastPt.dir === 'EAST'
+                ? { dx: 1, dy: 0 }
+                : lastPt.dir === 'WEST'
+                ? { dx: -1, dy: 0 }
+                : lastPt.dir === 'SOUTH'
+                ? { dx: 0, dy: 1 }
+                : { dx: 0, dy: -1 };
+            const p0 = toScreen(lastPt.x, lastPt.y, lastPt.height);
+            const p1 = toScreen(lastPt.x + vec.dx, lastPt.y + vec.dy, lastPt.height);
+            screenArrowAngle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+          }
+          ctx.save();
+          ctx.translate(lastSp.x, endY);
+          ctx.rotate(screenArrowAngle);
+          ctx.beginPath();
+          ctx.moveTo(4.5, 0);
+          ctx.lineTo(-3, -3.5);
+          ctx.lineTo(-1.5, 0);
+          ctx.lineTo(-3, 3.5);
+          ctx.closePath();
+          ctx.fillStyle = curGhostPath.success ? '#A7F3D0' : '#E0F2FE';
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // 3c. Pulsing Error Tile Highlight on Canvas when a run stops at an obstacle/hazard/void
+      if (!curVictory && curErrorTile) {
+        const errTile = curTiles[curErrorTile.y]?.[curErrorTile.x];
+        const errH = errTile ? errTile.height : 0;
+        const errScreen = toScreen(curErrorTile.x, curErrorTile.y, errH);
+        const pulse = (Math.sin(animTimeRef.current * 6.5) + 1) * 0.5;
+
+        ctx.save();
+        if (curPerspective === 'TOP_DOWN') {
+          const half = (topDownTileSize - 4) / 2;
+          ctx.beginPath();
+          drawRoundRect(ctx, errScreen.x - half, errScreen.y - half, half * 2, half * 2, 8);
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.18 + pulse * 0.14})`;
+          ctx.fill();
+          ctx.strokeStyle = '#FB7185';
+          ctx.lineWidth = 2.5 + pulse * 1.2;
+          ctx.stroke();
+        } else {
+          const w2 = tileW / 2;
+          const h2 = tileH / 2;
+          ctx.beginPath();
+          ctx.moveTo(errScreen.x, errScreen.y - h2);
+          ctx.lineTo(errScreen.x + w2, errScreen.y);
+          ctx.lineTo(errScreen.x, errScreen.y + h2);
+          ctx.lineTo(errScreen.x - w2, errScreen.y);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(244, 63, 94, ${0.22 + pulse * 0.16})`;
+          ctx.fill();
+          ctx.strokeStyle = '#FB7185';
+          ctx.lineWidth = 2.5 + pulse * 1.2;
+          ctx.stroke();
+        }
+
+        // Crisp floating X marker above failing tile
+        const markerY = errScreen.y - (curPerspective === 'ISO' ? 14 : 0) - pulse * 3;
+        ctx.beginPath();
+        ctx.arc(errScreen.x, markerY, 9, 0, Math.PI * 2);
+        ctx.fillStyle = '#E11D48';
+        ctx.fill();
+        ctx.strokeStyle = '#FFE4E6';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(errScreen.x - 3.5, markerY - 3.5);
+        ctx.lineTo(errScreen.x + 3.5, markerY + 3.5);
+        ctx.moveTo(errScreen.x + 3.5, markerY - 3.5);
+        ctx.lineTo(errScreen.x - 3.5, markerY + 3.5);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Restore world camera transform before drawing screen-space fireworks & confetti
       ctx.restore();
 
@@ -2543,12 +2962,18 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
   // Camera toolbar buttons
   const handleZoomIn = () => {
     sounds.playClick();
-    setZoom((z) => Math.min(2.0, z + 0.15));
+    setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(2)));
   };
 
   const handleZoomOut = () => {
     sounds.playClick();
-    setZoom((z) => Math.max(0.65, z - 0.15));
+    setZoom((z) => Math.max(0.65, +(z - 0.2).toFixed(2)));
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent) => {
+    if (e.deltaY === 0) return;
+    const step = e.deltaY < 0 ? 0.12 : -0.12;
+    setZoom((z) => Math.max(0.65, Math.min(2.2, +(z + step).toFixed(2))));
   };
 
   const handleRotateCamera = () => {
@@ -2561,6 +2986,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     setZoom(1);
     panRef.current = { x: 0, y: 0 };
     setRotationAngle(0);
+    setFollowRobot(false);
   };
 
   // Dynamic speech text for Odibot
@@ -2601,18 +3027,187 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
     <div className="flex flex-col w-full h-full min-h-[200px] sm:min-h-[340px] gap-1.5">
       <div
         ref={containerRef}
-        className="relative flex-1 w-full min-h-[180px] bg-slate-950 overflow-hidden select-none cursor-grab active:cursor-grabbing border border-slate-800 rounded-xl shadow-inner"
+        className={`game-stage-frame relative flex-1 w-full min-h-[180px] overflow-hidden select-none cursor-grab active:cursor-grabbing border rounded-xl sm:rounded-2xl shadow-inner transition-colors ${
+          uiTheme === 'neon'
+            ? 'bg-[#030612] border-cyan-500/40 shadow-[inset_0_1px_0_rgba(103,232,249,0.12),0_0_28px_rgba(6,182,212,0.14)]'
+            : 'bg-slate-950 border-slate-700/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+        }`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
+        onWheel={handleWheelZoom}
       >
         <canvas ref={canvasRef} className="w-full h-full block touch-none" />
 
+        {/* Corner Tactical Radar Minimap (auto-open for large arenas, toggleable anywhere) */}
+        <div
+          className="hidden sm:block absolute top-3 right-3 z-10 pointer-events-auto"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {showMinimap ? (
+            <div className="game-panel p-2 rounded-xl border border-cyan-500/45 shadow-xl shadow-cyan-500/15 backdrop-blur-md space-y-1.5 w-[150px]">
+              <div className="flex items-center justify-between gap-1 text-[10px] font-mono">
+                <span className="flex items-center gap-1 font-bold text-cyan-300 truncate">
+                  <OdibotModeIcon name="MISSIONS" className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <span>{level.gridWidth}×{level.gridHeight}</span>
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setFollowRobot((prev) => !prev);
+                      panRef.current = { x: 0, y: 0 };
+                    }}
+                    title="Pusatkan kamera & aktifkan Ikuti Robot"
+                    className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors ${
+                      followRobot
+                        ? 'bg-cyan-500 text-slate-950'
+                        : 'bg-slate-800 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Ikuti
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowMinimap(false);
+                    }}
+                    title="Kecilkan Peta Mini"
+                    className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-white"
+                  >
+                    <Minimize2 className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  panRef.current = { x: 0, y: 0 };
+                  setFollowRobot(true);
+                }}
+                title="Klik radar untuk pusatkan kamera ke posisi Odibot"
+                className="block w-full rounded-lg bg-slate-900/95 border border-slate-800 p-1 hover:border-cyan-500/50 transition-colors cursor-pointer"
+              >
+                <svg
+                  viewBox={`0 0 ${level.gridWidth * 12} ${level.gridHeight * 12}`}
+                  className="w-full h-auto max-h-24 mx-auto"
+                >
+                  {tiles.map((row, ty) =>
+                    row.map((tile, tx) => {
+                      if (tile.type === 'EMPTY') return null;
+                      const px = tx * 12;
+                      const py = ty * 12;
+                      let fill = '#1e293b';
+                      if (tile.type === 'GOAL') fill = '#f59e0b';
+                      else if (tile.type === 'PORTAL') fill = '#7c3aed';
+                      else if (tile.type === 'SWITCH') fill = tile.isSwitchActive ? '#059669' : '#10b981';
+                      else if (tile.type === 'HAZARD') fill = tile.isHazardActive ? '#e11d48' : '#334155';
+                      else if (tile.type === 'CHARGER') fill = tile.isChargerUsed ? '#334155' : '#65a30d';
+                      else if (tile.type === 'COLOR_BLUE') fill = '#0284c7';
+                      else if (tile.type === 'COLOR_YELLOW') fill = '#ca8a04';
+                      else if (tile.height >= 2) fill = '#4338ca';
+                      else if (tile.height === 1) fill = '#334155';
+
+                      const isError = errorTile?.x === tx && errorTile?.y === ty;
+                      return (
+                        <g key={`${tx}-${ty}`}>
+                          <rect
+                            x={px + 1}
+                            y={py + 1}
+                            width={10}
+                            height={10}
+                            rx={2}
+                            fill={fill}
+                            stroke={isError ? '#fb7185' : tile.type === 'GOAL' ? '#fde68a' : '#0f172a'}
+                            strokeWidth={isError ? 1.4 : 0.7}
+                          />
+                          {tile.hasCrate && (
+                            <rect x={px + 3} y={py + 3} width={6} height={6} rx={1} fill="#fb923c" />
+                          )}
+                          {tile.hasCrystal && (
+                            <polygon
+                              points={`${px + 6},${py + 2.5} ${px + 9},${py + 6} ${px + 6},${py + 9.5} ${px + 3},${py + 6}`}
+                              fill="#fde047"
+                              stroke="#0f172a"
+                              strokeWidth={0.5}
+                            />
+                          )}
+                          {tile.surprise && !tile.surprise.triggered && (
+                            <circle
+                              cx={px + 6}
+                              cy={py + 6}
+                              r={3}
+                              fill="#e879f9"
+                              stroke="#ffffff"
+                              strokeWidth={0.8}
+                            />
+                          )}
+                        </g>
+                      );
+                    })
+                  )}
+                  {/* Odibot directional arrow */}
+                  {(() => {
+                    const cx = robotState.x * 12 + 6;
+                    const cy = robotState.y * 12 + 6;
+                    const rot =
+                      robotState.dir === 'EAST'
+                        ? 0
+                        : robotState.dir === 'SOUTH'
+                        ? 90
+                        : robotState.dir === 'WEST'
+                        ? 180
+                        : 270;
+                    return (
+                      <g transform={`translate(${cx}, ${cy}) rotate(${rot})`}>
+                        <circle r={4.4} fill="#083344" stroke="#22d3ee" strokeWidth={1.1} />
+                        <polygon points="3.2,0 -2,-2.6 -1,0 -2,2.6" fill="#ffffff" />
+                      </g>
+                    );
+                  })()}
+                </svg>
+              </button>
+
+              <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono px-0.5">
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+                  Kodi
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" />
+                  Target
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-fuchsia-400 inline-block" />
+                  Kejutan
+                </span>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setShowMinimap(true);
+              }}
+              title="Buka Peta Mini Radar"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-[11px] font-mono font-bold text-cyan-300 shadow transition-colors"
+            >
+              <OdibotModeIcon name="MISSIONS" className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Radar {level.gridWidth}×{level.gridHeight}</span>
+            </button>
+          )}
+        </div>
+
         {/* Floating Odibot Mascot Speech Bubble HUD (compact on mobile so grid stays clear) */}
         <div
-          className={`absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-auto flex items-center gap-2 p-1.5 sm:p-2 bg-slate-900/95 border rounded-xl sm:rounded-2xl shadow-lg pointer-events-auto max-w-md transition-colors ${
-            isSimulating && !victoryActive ? 'border-cyan-500/65' : 'border-slate-700/80'
+          className={`game-panel backdrop-blur-md absolute top-2 left-2 right-2 sm:top-3 sm:left-3 sm:right-auto flex items-center gap-2 p-1.5 sm:p-2 border rounded-xl sm:rounded-2xl shadow-xl pointer-events-auto max-w-md transition-colors ${
+            isSimulating && !victoryActive ? 'border-cyan-400/70' : 'border-slate-700/80'
           }`}
         >
           <button
@@ -2629,6 +3224,8 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               mood={
                 victoryActive || isGreetingVoice
                   ? 'happy'
+                  : batteryLevel !== null && batteryLevel <= 1
+                  ? 'thinking'
                   : isThinking
                   ? 'thinking'
                   : activeAction === 'JUMP'
@@ -2663,7 +3260,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
         </div>
 
         {/* Floating Camera Controls (touch-sized buttons, never colliding on mobile) */}
-        <div className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 flex items-center gap-1 p-1 bg-slate-900/95 border border-slate-700/60 rounded-xl text-slate-300 pointer-events-auto shadow-md max-w-[calc(100%-16px)] overflow-x-auto no-scrollbar">
+        <div className="game-panel backdrop-blur-md absolute bottom-2 left-2 sm:bottom-3 sm:left-3 flex items-center gap-1 p-1 border border-slate-700/80 rounded-xl text-slate-300 pointer-events-auto shadow-lg max-w-[calc(100%-16px)] overflow-x-auto no-scrollbar">
           {/* Toggle Perspective (3D vs 2D Denah) */}
           <button
             onClick={() => {
@@ -2715,6 +3312,20 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
             <Maximize2 className="w-3.5 h-3.5" />
           </button>
 
+          <button
+            onClick={() => {
+              sounds.playClick();
+              setFollowRobot((prev) => !prev);
+            }}
+            title="Ikuti Pergerakan Robot (Cocok saat Zoom di Arena Luas)"
+            className={`min-h-[34px] px-2 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-semibold shrink-0 ${
+              followRobot ? 'text-cyan-200 bg-cyan-600/35 border border-cyan-400/50' : 'text-slate-300 hover:text-white hover:bg-slate-800'
+            }`}
+          >
+            <LocateFixed className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Ikuti</span>
+          </button>
+
           <div className="h-4 w-px bg-slate-700 mx-0.5 shrink-0" />
 
           <button
@@ -2731,8 +3342,8 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
 
         {/* Desktop/Tablet Floating Interactive D-Pad (sm+) */}
         {showDPad && onManualAction && (
-          <div className="hidden sm:flex absolute bottom-3 right-3 p-2.5 bg-slate-900/95 border border-slate-700 rounded-2xl shadow-2xl pointer-events-auto flex-col items-center gap-1.5">
-            <div className="text-[10px] font-bold text-amber-400 tracking-wider flex items-center gap-1">
+          <div className="hidden sm:flex game-panel backdrop-blur-md absolute bottom-3 right-3 p-2.5 border border-slate-700/80 rounded-2xl shadow-2xl pointer-events-auto flex-col items-center gap-1.5">
+            <div className="text-[10px] font-bold font-display text-amber-300 tracking-wider flex items-center gap-1">
               <Gamepad2 className="w-3.5 h-3.5" />
               <span>KEMUDI LANGSUNG</span>
             </div>
@@ -2743,20 +3354,20 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 data-no-click-sound="true"
                 onClick={() => onManualAction('MOVE_FORWARD')}
                 disabled={isSimulating}
-                className="p-2.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
+                className="odibot-block-bevel p-2.5 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white rounded-xl border border-blue-400/40 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                 title="Maju 1 Langkah (Panah Atas / W)"
               >
-                <ArrowUp className="w-4 h-4" />
+                <CommandBlockIcon type="MOVE_FORWARD" className="w-4 h-4" />
                 <span className="text-[8px] font-bold mt-0.5">Maju</span>
               </button>
               <button
                 data-no-click-sound="true"
                 onClick={() => onManualAction('JUMP')}
                 disabled={isSimulating}
-                className="p-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
+                className="odibot-block-bevel p-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white rounded-xl border border-indigo-400/40 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                 title="Lompat Naik/Turun Tebing (J)"
               >
-                <ArrowUpRight className="w-4 h-4" />
+                <CommandBlockIcon type="JUMP" className="w-4 h-4" />
                 <span className="text-[8px] font-bold mt-0.5">Lompat</span>
               </button>
 
@@ -2764,30 +3375,30 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 data-no-click-sound="true"
                 onClick={() => onManualAction('TURN_LEFT')}
                 disabled={isSimulating}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-700 shadow transition-all flex flex-col items-center justify-center disabled:opacity-50"
+                className="game-btn-secondary p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-600/80 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                 title="Putar Kiri 90° (Panah Kiri / A)"
               >
-                <RotateCcw className="w-4 h-4" />
+                <CommandBlockIcon type="TURN_LEFT" className="w-4 h-4" />
                 <span className="text-[8px] font-bold mt-0.5">Kiri</span>
               </button>
               <button
                 data-no-click-sound="true"
                 onClick={() => onManualAction('COLLECT')}
                 disabled={isSimulating}
-                className="p-2.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white rounded-xl shadow-md transition-all flex flex-col items-center justify-center disabled:opacity-50"
+                className="odibot-block-bevel p-2.5 bg-amber-600 hover:bg-amber-500 active:scale-95 text-white rounded-xl border border-amber-400/40 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                 title="Ambil Kristal (E)"
               >
-                <Sparkles className="w-4 h-4" />
+                <CommandBlockIcon type="COLLECT" className="w-4 h-4" />
                 <span className="text-[8px] font-bold mt-0.5">Ambil</span>
               </button>
               <button
                 data-no-click-sound="true"
                 onClick={() => onManualAction('TURN_RIGHT')}
                 disabled={isSimulating}
-                className="p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-700 shadow transition-all flex flex-col items-center justify-center disabled:opacity-50"
+                className="game-btn-secondary p-2.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-cyan-300 rounded-xl border border-slate-600/80 transition-all flex flex-col items-center justify-center disabled:opacity-50"
                 title="Putar Kanan 90° (Panah Kanan / D)"
               >
-                <RotateCw className="w-4 h-4" />
+                <CommandBlockIcon type="TURN_RIGHT" className="w-4 h-4" />
                 <span className="text-[8px] font-bold mt-0.5">Kanan</span>
               </button>
             </div>
@@ -2797,10 +3408,11 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 data-no-click-sound="true"
                 onClick={() => onManualAction('TOGGLE_SWITCH')}
                 disabled={isSimulating}
-                className="w-full py-1.5 px-2 bg-amber-700/90 hover:bg-amber-600 active:scale-95 text-white rounded-xl shadow text-[10px] font-bold transition-all disabled:opacity-50"
+                className="w-full py-1.5 px-2 bg-amber-700/90 hover:bg-amber-600 active:scale-95 text-white rounded-xl shadow text-[10px] font-bold transition-all disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                 title="Tekan Saklar di Ubin Ini (F)"
               >
-                ⚡ Tekan Saklar (F)
+                <CommandBlockIcon type="TOGGLE_SWITCH" className="w-3.5 h-3.5" />
+                <span>Tekan Saklar (F)</span>
               </button>
             )}
 
@@ -2821,7 +3433,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               disabled={isSimulating}
               className="min-h-[44px] bg-slate-800 active:bg-slate-700 text-cyan-300 rounded-xl border border-slate-700 flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
             >
-              <RotateCcw className="w-4 h-4" />
+              <CommandBlockIcon type="TURN_LEFT" className="w-4 h-4" />
               <span>Kiri</span>
             </button>
             <button
@@ -2830,7 +3442,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               disabled={isSimulating}
               className="min-h-[44px] bg-blue-600 active:bg-blue-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
             >
-              <ArrowUp className="w-4 h-4" />
+              <CommandBlockIcon type="MOVE_FORWARD" className="w-4 h-4" />
               <span>Maju</span>
             </button>
             <button
@@ -2839,7 +3451,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               disabled={isSimulating}
               className="min-h-[44px] bg-slate-800 active:bg-slate-700 text-cyan-300 rounded-xl border border-slate-700 flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
             >
-              <RotateCw className="w-4 h-4" />
+              <CommandBlockIcon type="TURN_RIGHT" className="w-4 h-4" />
               <span>Kanan</span>
             </button>
             <button
@@ -2848,7 +3460,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               disabled={isSimulating}
               className="min-h-[44px] bg-indigo-600 active:bg-indigo-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
             >
-              <ArrowUpRight className="w-4 h-4" />
+              <CommandBlockIcon type="JUMP" className="w-4 h-4" />
               <span>Lompat</span>
             </button>
             <button
@@ -2857,7 +3469,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
               disabled={isSimulating}
               className="min-h-[44px] bg-amber-600 active:bg-amber-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
             >
-              <Sparkles className="w-4 h-4" />
+              <CommandBlockIcon type="COLLECT" className="w-4 h-4" />
               <span>Ambil</span>
             </button>
             {hasSwitchInLevel ? (
@@ -2867,7 +3479,8 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = React.memo(({
                 disabled={isSimulating}
                 className="min-h-[44px] bg-emerald-600 active:bg-emerald-500 text-white rounded-xl flex items-center justify-center gap-1 text-xs font-bold disabled:opacity-50"
               >
-                <span>⚡ Saklar</span>
+                <CommandBlockIcon type="TOGGLE_SWITCH" className="w-4 h-4" />
+                <span>Saklar</span>
               </button>
             ) : (
               <button

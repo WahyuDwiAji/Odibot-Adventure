@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { LevelDefinition } from '../types/game';
+import React, { useState, useEffect, useMemo } from 'react';
+import { BlockCommand, LevelDefinition } from '../types/game';
 import { sounds } from '../utils/audio';
 import { getLevelThresholds } from '../utils/codeConverter';
-import { Star, ArrowRight, RotateCcw, ListFilter, Code2, Award, CheckCircle, Sparkles } from 'lucide-react';
+import { Star, ArrowRight, RotateCcw, ListFilter, Code2, Award, CheckCircle, Sparkles, Lightbulb, Swords } from 'lucide-react';
+import { PeerChallengePayload } from '../utils/challengeShare';
 
 import { AchievementBadgeStatus } from '../data/badges';
 import { BADGE_THEME_STYLES, BadgeIcon } from './BadgeIcon';
@@ -14,7 +15,13 @@ interface VictoryModalProps {
   crystalsCollected: number;
   totalCrystals: number;
   pythonCode: string;
+  mainBlocks?: BlockCommand[];
+  f1Blocks?: BlockCommand[];
+  f2Blocks?: BlockCommand[];
   newlyUnlockedBadges?: AchievementBadgeStatus[];
+  activePeerChallenge?: PeerChallengePayload | null;
+  onOpenChallenge?: () => void;
+  onOpenCertificate?: () => void;
   onNextLevel: () => void;
   onReplay: () => void;
   onOpenLevelSelect: () => void;
@@ -28,7 +35,13 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   crystalsCollected,
   totalCrystals,
   pythonCode,
+  mainBlocks = [],
+  f1Blocks = [],
+  f2Blocks = [],
   newlyUnlockedBadges = [],
+  activePeerChallenge = null,
+  onOpenChallenge,
+  onOpenCertificate,
   onNextLevel,
   onReplay,
   onOpenLevelSelect,
@@ -105,9 +118,67 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
       ? `Bagus sekali! Kurangi hingga ${threeStarLimit} balok untuk 3★.`
       : `Misi tuntas! Coba sederhanakan kodemu untuk meraih lebih banyak bintang.`;
 
+  const reflectionInsight = useMemo(() => {
+    let hasLoop = false;
+    let hasFunction = false;
+    let hasLogic = false;
+
+    const estimateActions = (blocks: BlockCommand[], depth = 0): number => {
+      if (depth > 4) return 0;
+      let total = 0;
+      for (const b of blocks) {
+        if (b.type === 'REPEAT') {
+          hasLoop = true;
+          const reps = b.repeatCount || 3;
+          total += reps * Math.max(1, estimateActions(b.children || [], depth + 1));
+        } else if (b.type === 'WHILE_VAR') {
+          hasLoop = true;
+          total += 2 * Math.max(1, estimateActions(b.children || [], depth + 1));
+        } else if (b.type === 'IF_VAR' || b.type === 'IF_COLOR' || b.type === 'IF_OBSTACLE') {
+          hasLogic = true;
+          total +=
+            1 +
+            estimateActions(b.children || [], depth + 1) +
+            estimateActions(b.elseChildren || [], depth + 1);
+        } else if (b.type === 'CALL_F1') {
+          hasFunction = true;
+          total += Math.max(1, estimateActions(f1Blocks, depth + 1));
+        } else if (b.type === 'CALL_F2') {
+          hasFunction = true;
+          total += Math.max(1, estimateActions(f2Blocks, depth + 1));
+        } else {
+          total += 1;
+        }
+      }
+      return total;
+    };
+
+    const expandedActions = estimateActions(mainBlocks);
+    const savedBlocks = Math.max(0, expandedActions - totalBlocksUsed);
+
+    if (hasLoop && savedBlocks >= 2) {
+      return `Efisiensi Loop: Kamu meringkas ${expandedActions} aksi robot menjadi hanya ${totalBlocksUsed} balok (hemat ${savedBlocks} balok!).`;
+    }
+    if (hasFunction && f1Blocks.length + f2Blocks.length > 0) {
+      return `Abstraksi Fungsi: Kamu memecah pola langkah ke subrutin F1/F2 sehingga kodemu lebih rapi dan mudah dibaca.`;
+    }
+    if (hasLogic) {
+      return `Logika Adaptif: Odibot berhasil membaca sensor/kondisi lingkungan sebelum bertindak secara otomatis.`;
+    }
+    if (starsEarned === 3) {
+      return `Algoritma Optimal: Solusimu memenuhi batas efisiensi tertinggi (≤ ${threeStarLimit} balok).`;
+    }
+    return `Tips Optimalisasi: Cari pola langkah berulang agar jumlah balok bisa ditekan hingga ≤ ${threeStarLimit} balok.`;
+  }, [mainBlocks, f1Blocks, f2Blocks, totalBlocksUsed, starsEarned, threeStarLimit]);
+
+  const pythonLines = useMemo(
+    () => pythonCode.split('\n').filter((line) => line.trim().length > 0),
+    [pythonCode]
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/88 animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl p-4 sm:p-6 text-slate-100 flex flex-col animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/88 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="game-panel relative w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-cyan-500/35 rounded-2xl shadow-2xl p-4 sm:p-6 text-slate-100 flex flex-col animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
         {/* Glow backdrop behind stars */}
         <div
           className={`absolute top-0 left-1/2 -translate-x-1/2 w-80 h-36 blur-3xl pointer-events-none transition-all duration-500 ${
@@ -120,13 +191,13 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         />
 
         {/* Celebration Title */}
-        <div className="text-center mb-3 sm:mb-4">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full text-xs font-semibold mb-2">
+        <div className="text-center mb-3 sm:mb-4 relative">
+          <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-400 mb-1.5">
             <CheckCircle className="w-3.5 h-3.5" />
-            <span>Misi Berhasil Dituntaskan!</span>
+            <span>Misi Berhasil Dituntaskan</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-bold font-display text-white">{level.title}</h2>
-          <p className="text-xs text-slate-400">{level.subtitle}</p>
+          <p className="text-xs text-slate-400 mt-0.5">{level.subtitle}</p>
         </div>
 
         {/* Sequential Star Progress Bar */}
@@ -236,7 +307,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>Lencana Prestasi Baru Terbuka!</span>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-200 border border-amber-400/40">
+              <span className="text-[11px] font-mono font-bold text-amber-300 tabular-nums shrink-0">
                 +{newlyUnlockedBadges.length} Lencana
               </span>
             </div>
@@ -275,48 +346,121 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
           </div>
         )}
 
-        {/* Educational Takeaway (Pedagogical Reflection) */}
-        <div className="p-3.5 my-1.5 bg-gradient-to-r from-blue-950/40 to-slate-950/60 border border-blue-800/40 rounded-xl text-left">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300 mb-1">
-            <Award className="w-4 h-4 text-blue-400 shrink-0" />
-            <span>Konsep Koding: {level.conceptTitle}</span>
+        {/* Educational Takeaway & Pedagogical Reflection */}
+        <div className="p-3.5 my-1.5 bg-gradient-to-r from-blue-950/45 to-slate-950/70 border border-blue-800/45 rounded-xl text-left space-y-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-bold text-blue-300 mb-1">
+              <Award className="w-4 h-4 text-blue-400 shrink-0" />
+              <span>Konsep Koding: {level.conceptTitle}</span>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {level.conceptExplanation}
+            </p>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            {level.conceptExplanation}
-          </p>
+          <div className="pt-2 border-t border-blue-800/35 flex items-start gap-2 text-[11px] text-emerald-200 leading-snug">
+            <Lightbulb className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+            <span>{reflectionInsight}</span>
+          </div>
         </div>
 
-        {/* Python Toggle */}
-        <div className="my-1">
+        {/* Python Code Comparison Card */}
+        <div className="my-1 rounded-xl border border-slate-800 bg-slate-950/90 overflow-hidden text-left">
           <button
             onClick={() => {
               sounds.playClick();
               setShowPython(!showPython);
             }}
-            className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-300 hover:text-white transition-colors"
+            className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 text-xs text-slate-200 hover:bg-slate-900/80 transition-colors"
           >
-            <span className="flex items-center gap-1.5 text-amber-300 font-mono">
-              <Code2 className="w-4 h-4" />
-              Lihat Solusi Python
+            <span className="flex items-center gap-1.5 text-amber-300 font-mono font-semibold">
+              <Code2 className="w-4 h-4 shrink-0" />
+              <span>Padanan Python ({pythonLines.length} baris)</span>
             </span>
-            <span className="text-xs text-slate-500">{showPython ? 'Sembunyikan' : 'Buka'}</span>
+            <span className="text-[11px] text-cyan-300 font-semibold">
+              {showPython ? 'Sembunyikan' : 'Lihat Semua'}
+            </span>
           </button>
 
+          {!showPython && pythonLines.length > 0 && (
+            <pre className="px-3 pb-2.5 pt-0.5 font-mono text-[11px] text-cyan-200/80 leading-snug truncate">
+              {pythonLines.slice(0, 2).join('  |  ')}
+            </pre>
+          )}
+
           {showPython && (
-            <pre className="mt-2 p-3 bg-slate-950 border border-slate-800 rounded-lg font-mono text-[11px] text-slate-300 max-h-36 overflow-auto leading-relaxed select-text">
+            <pre className="px-3 pb-3 pt-1 border-t border-slate-800/80 font-mono text-[11px] text-cyan-200 max-h-36 overflow-auto leading-relaxed select-text">
               {pythonCode}
             </pre>
           )}
         </div>
 
+        {/* Peer Challenge Duel Outcome Banner */}
+        {activePeerChallenge && activePeerChallenge.levelId === level.id && (
+          <div
+            className={`my-1.5 p-3 rounded-xl border text-xs flex items-center justify-between gap-2 tabular-nums ${
+              totalBlocksUsed <= activePeerChallenge.targetBlocks
+                ? 'bg-emerald-950/45 border-emerald-400/60 text-emerald-100'
+                : 'bg-amber-950/40 border-amber-400/50 text-amber-100'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Swords className="w-4 h-4 shrink-0 text-cyan-300" />
+              <div className="min-w-0">
+                <div className="font-bold truncate">
+                  {totalBlocksUsed < activePeerChallenge.targetBlocks
+                    ? `Rekor ${activePeerChallenge.challengerName} Terlampaui!`
+                    : totalBlocksUsed === activePeerChallenge.targetBlocks
+                    ? `Skor Imbang dengan ${activePeerChallenge.challengerName}!`
+                    : `Target Duel dari ${activePeerChallenge.challengerName}`}
+                </div>
+                <div className="text-[11px] opacity-85">
+                  Kamu: {totalBlocksUsed} balok · Target: {activePeerChallenge.targetBlocks} balok
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Quick Share & Certificate Actions */}
+        {(onOpenChallenge || onOpenCertificate) && (
+          <div className="flex items-center justify-center gap-2 mt-2">
+            {onOpenChallenge && !level.id.startsWith('sandbox-') && !level.id.startsWith('daily-') && (
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenChallenge();
+                }}
+                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/35 text-xs font-semibold text-cyan-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>Tantang Teman</span>
+              </button>
+            )}
+            {onOpenCertificate && (
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenCertificate();
+                }}
+                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-500/35 text-xs font-semibold text-amber-300 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Award className="w-3.5 h-3.5" />
+                <span>Lihat Sertifikat</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Action CTAs */}
-        <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-800">
+        <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-800/90">
           <button
             onClick={() => {
               sounds.playClick();
               onReplay();
             }}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl transition-colors"
+            className="game-btn-secondary min-h-[44px] min-w-[44px] flex items-center justify-center bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-300 hover:text-white rounded-xl transition-all active:scale-95 cursor-pointer"
             title="Mainkan Lagi"
           >
             <RotateCcw className="w-4 h-4" />
@@ -327,7 +471,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
               sounds.playClick();
               onOpenLevelSelect();
             }}
-            className="flex-1 min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+            className="game-btn-secondary flex-1 min-h-[44px] py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 text-xs font-semibold rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <ListFilter className="w-4 h-4 text-cyan-400" />
             <span>Daftar Level</span>
@@ -338,7 +482,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
               sounds.playClick();
               onNextLevel();
             }}
-            className="flex-1 min-h-[44px] py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold text-xs rounded-xl shadow-md shadow-cyan-500/20 transition-all flex items-center justify-center gap-1.5"
+            className="game-btn-primary flex-1 min-h-[44px] py-2.5 px-4 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-bold font-display text-xs rounded-xl transition-all active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <span>{hasNextLevel ? 'Misi Berikutnya' : 'Pilih Misi Lain'}</span>
             <ArrowRight className="w-4 h-4" />

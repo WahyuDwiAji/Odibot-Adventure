@@ -1,13 +1,17 @@
 export type UiLanguage = 'id' | 'en';
 export type TextScaleMode = 'normal' | 'large';
+export type UiThemeMode = 'classic' | 'neon';
+export type BgmStyle = 'CERIA' | 'ARCADE' | 'SANTAI';
 
 export interface AppSettings {
   sfxVolume: number; // 0..1
   bgmVolume: number; // 0..1
   bgmEnabled: boolean;
+  bgmStyle: BgmStyle;
   textScale: TextScaleMode;
   reducedMotion: boolean;
   uiLanguage: UiLanguage;
+  uiTheme: UiThemeMode;
   colorblindMode: boolean;
   ttsEnabled: boolean;
 }
@@ -16,11 +20,13 @@ const STORAGE_KEY = 'odibot_settings_v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   sfxVolume: 0.85,
-  bgmVolume: 0.3,
+  bgmVolume: 0.45,
   bgmEnabled: true,
+  bgmStyle: 'CERIA',
   textScale: 'normal',
   reducedMotion: false,
   uiLanguage: 'id',
+  uiTheme: 'neon',
   colorblindMode: false,
   ttsEnabled: false,
 };
@@ -44,9 +50,14 @@ export function loadAppSettings(): AppSettings {
         typeof parsed.bgmEnabled === 'boolean'
           ? parsed.bgmEnabled
           : DEFAULT_SETTINGS.bgmEnabled,
+      bgmStyle:
+        parsed.bgmStyle === 'ARCADE' || parsed.bgmStyle === 'SANTAI'
+          ? parsed.bgmStyle
+          : 'CERIA',
       textScale: parsed.textScale === 'large' ? 'large' : 'normal',
       reducedMotion: Boolean(parsed.reducedMotion),
       uiLanguage: parsed.uiLanguage === 'en' ? 'en' : 'id',
+      uiTheme: parsed.uiTheme === 'classic' ? 'classic' : 'neon',
       colorblindMode: Boolean(parsed.colorblindMode),
       ttsEnabled: Boolean(parsed.ttsEnabled),
     };
@@ -68,4 +79,5 @@ export function applyDomAccessibilitySettings(settings: AppSettings): void {
   root.classList.toggle('odibot-text-lg', settings.textScale === 'large');
   root.classList.toggle('odibot-reduced-motion', settings.reducedMotion);
   root.classList.toggle('odibot-colorblind', settings.colorblindMode);
+  root.classList.toggle('odibot-theme-neon', settings.uiTheme === 'neon');
 }

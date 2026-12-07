@@ -17,21 +17,19 @@ function serializeSecondCondition(cond: CompoundCondition): string {
   return cond.negate ? `not (${inner})` : inner;
 }
 
-/**
- * Converts visual block structures to formatted Python code for learning Coding & AI fundamentals
- */
-export function blocksToPython(
+export function blocksToPythonWithLineMap(
   mainBlocks: BlockCommand[],
   f1Blocks?: BlockCommand[],
   f2Blocks?: BlockCommand[],
   initialVars?: Record<string, number>,
   initialLists?: Record<string, string[]>
-): string {
+): { code: string; blockLineMap: Record<string, number> } {
   const lines: string[] = [
     '# Program Misi Koding Robot Kodi (Python 3)',
     '# Pembelajaran Dasar Koding dan Kecerdasan Artifisial (KA)',
     '',
   ];
+  const blockLineMap: Record<string, number> = {};
 
   // Global variables & lists initialization
   if (initialVars && Object.keys(initialVars).length > 0) {
@@ -62,48 +60,54 @@ export function blocksToPython(
     return `${primaryExpr} ${opWord} ${serializeSecondCondition(block.secondCondition)}`;
   }
 
-  function serializeBlock(block: BlockCommand, depth: number): string[] {
-    const res: string[] = [];
+  function pushLine(line: string, blockId?: string) {
+    lines.push(line);
+    if (blockId && blockLineMap[blockId] === undefined) {
+      blockLineMap[blockId] = lines.length;
+    }
+  }
+
+  function serializeBlock(block: BlockCommand, depth: number) {
     const ind = indent(depth);
 
     switch (block.type) {
       case 'MOVE_FORWARD':
-        res.push(`${ind}robot.maju()`);
+        pushLine(`${ind}robot.maju()`, block.id);
         break;
       case 'TURN_LEFT':
-        res.push(`${ind}robot.putar_kiri()`);
+        pushLine(`${ind}robot.putar_kiri()`, block.id);
         break;
       case 'TURN_RIGHT':
-        res.push(`${ind}robot.putar_kanan()`);
+        pushLine(`${ind}robot.putar_kanan()`, block.id);
         break;
       case 'JUMP':
-        res.push(`${ind}robot.lompat()`);
+        pushLine(`${ind}robot.lompat()`, block.id);
         break;
       case 'COLLECT':
-        res.push(`${ind}robot.ambil_kristal()`);
+        pushLine(`${ind}robot.ambil_kristal()`, block.id);
         break;
       case 'TOGGLE_SWITCH':
-        res.push(`${ind}robot.tekan_saklar()`);
+        pushLine(`${ind}robot.tekan_saklar()`, block.id);
         break;
       case 'CALL_F1':
-        res.push(`${ind}fungsi_f1()`);
+        pushLine(`${ind}fungsi_f1()`, block.id);
         break;
       case 'CALL_F2':
-        res.push(`${ind}fungsi_f2()`);
+        pushLine(`${ind}fungsi_f2()`, block.id);
         break;
       case 'SET_VAR': {
         const vName = block.varName || 'baterai';
         const vVal = block.varValue ?? 5;
-        res.push(`${ind}${vName} = ${vVal}`);
+        pushLine(`${ind}${vName} = ${vVal}`, block.id);
         break;
       }
       case 'CHANGE_VAR': {
         const vName = block.varName || 'baterai';
         const delta = block.varDelta ?? -1;
         if (delta >= 0) {
-          res.push(`${ind}${vName} += ${delta}`);
+          pushLine(`${ind}${vName} += ${delta}`, block.id);
         } else {
-          res.push(`${ind}${vName} -= ${Math.abs(delta)}`);
+          pushLine(`${ind}${vName} -= ${Math.abs(delta)}`, block.id);
         }
         break;
       }
@@ -111,13 +115,11 @@ export function blocksToPython(
         const vName = block.varName || 'baterai';
         const op = block.varOperator || '>';
         const vVal = block.varValue ?? 0;
-        res.push(`${ind}while ${vName} ${op} ${vVal}:`);
+        pushLine(`${ind}while ${vName} ${op} ${vVal}:`, block.id);
         if (block.children && block.children.length > 0) {
-          block.children.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          block.children.forEach((child) => serializeBlock(child, depth + 1));
         } else {
-          res.push(`${indent(depth + 1)}pass`);
+          pushLine(`${indent(depth + 1)}pass`);
         }
         break;
       }
@@ -126,37 +128,31 @@ export function blocksToPython(
         const op = block.varOperator || '>';
         const vVal = block.varValue ?? 0;
         const primary = block.negateCondition ? `not (${vName} ${op} ${vVal})` : `${vName} ${op} ${vVal}`;
-        res.push(`${ind}if ${appendCompound(primary, block)}:`);
+        pushLine(`${ind}if ${appendCompound(primary, block)}:`, block.id);
         if (block.children && block.children.length > 0) {
-          block.children.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          block.children.forEach((child) => serializeBlock(child, depth + 1));
         } else {
-          res.push(`${indent(depth + 1)}pass`);
+          pushLine(`${indent(depth + 1)}pass`);
         }
         if (block.elseChildren && block.elseChildren.length > 0) {
-          res.push(`${ind}else:`);
-          block.elseChildren.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          pushLine(`${ind}else:`);
+          block.elseChildren.forEach((child) => serializeBlock(child, depth + 1));
         }
         break;
       }
       case 'READ_LIST': {
         const lName = block.listName || 'daftar_rute';
-        res.push(`${ind}for perintah in ${lName}:`);
-        res.push(`${indent(depth + 1)}robot.lakukan(perintah)`);
+        pushLine(`${ind}for perintah in ${lName}:`, block.id);
+        pushLine(`${indent(depth + 1)}robot.lakukan(perintah)`);
         break;
       }
       case 'REPEAT': {
         const count = block.repeatCount || 2;
-        res.push(`${ind}for langkah in range(${count}):`);
+        pushLine(`${ind}for langkah in range(${count}):`, block.id);
         if (block.children && block.children.length > 0) {
-          block.children.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          block.children.forEach((child) => serializeBlock(child, depth + 1));
         } else {
-          res.push(`${indent(depth + 1)}pass`);
+          pushLine(`${indent(depth + 1)}pass`);
         }
         break;
       }
@@ -165,19 +161,15 @@ export function blocksToPython(
         const colorName = color === 'BLUE' ? '"BIRU"' : '"KUNING"';
         const op = block.negateCondition ? '!=' : '==';
         const primary = `robot.sensor_ubin() ${op} ${colorName}`;
-        res.push(`${ind}if ${appendCompound(primary, block)}:`);
+        pushLine(`${ind}if ${appendCompound(primary, block)}:`, block.id);
         if (block.children && block.children.length > 0) {
-          block.children.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          block.children.forEach((child) => serializeBlock(child, depth + 1));
         } else {
-          res.push(`${indent(depth + 1)}pass`);
+          pushLine(`${indent(depth + 1)}pass`);
         }
         if (block.elseChildren && block.elseChildren.length > 0) {
-          res.push(`${ind}else:`);
-          block.elseChildren.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          pushLine(`${ind}else:`);
+          block.elseChildren.forEach((child) => serializeBlock(child, depth + 1));
         }
         break;
       }
@@ -185,41 +177,32 @@ export function blocksToPython(
         const condExpr = block.negateCondition
           ? 'not robot.sensor_depan_terhalang()'
           : 'robot.sensor_depan_terhalang()';
-        res.push(`${ind}if ${appendCompound(condExpr, block)}:`);
+        pushLine(`${ind}if ${appendCompound(condExpr, block)}:`, block.id);
         if (block.children && block.children.length > 0) {
-          block.children.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          block.children.forEach((child) => serializeBlock(child, depth + 1));
         } else {
-          res.push(`${indent(depth + 1)}pass`);
+          pushLine(`${indent(depth + 1)}pass`);
         }
         if (block.elseChildren && block.elseChildren.length > 0) {
-          res.push(`${ind}else:`);
-          block.elseChildren.forEach((child) => {
-            res.push(...serializeBlock(child, depth + 1));
-          });
+          pushLine(`${ind}else:`);
+          block.elseChildren.forEach((child) => serializeBlock(child, depth + 1));
         }
         break;
       }
     }
-    return res;
   }
 
   // F1 Function if present
   if (f1Blocks && f1Blocks.length > 0) {
     lines.push('def fungsi_f1():');
-    f1Blocks.forEach((b) => {
-      lines.push(...serializeBlock(b, 1));
-    });
+    f1Blocks.forEach((b) => serializeBlock(b, 1));
     lines.push('');
   }
 
   // F2 Function if present
   if (f2Blocks && f2Blocks.length > 0) {
     lines.push('def fungsi_f2():');
-    f2Blocks.forEach((b) => {
-      lines.push(...serializeBlock(b, 1));
-    });
+    f2Blocks.forEach((b) => serializeBlock(b, 1));
     lines.push('');
   }
 
@@ -229,9 +212,7 @@ export function blocksToPython(
     lines.push('    # Tambahkan balok koding di panel kanan untuk menjalankan Kodi!');
     lines.push('    pass');
   } else {
-    mainBlocks.forEach((b) => {
-      lines.push(...serializeBlock(b, 1));
-    });
+    mainBlocks.forEach((b) => serializeBlock(b, 1));
   }
 
   lines.push('');
@@ -239,7 +220,20 @@ export function blocksToPython(
   lines.push('if __name__ == "__main__":');
   lines.push('    main()');
 
-  return lines.join('\n');
+  return { code: lines.join('\n'), blockLineMap };
+}
+
+/**
+ * Converts visual block structures to formatted Python code for learning Coding & AI fundamentals
+ */
+export function blocksToPython(
+  mainBlocks: BlockCommand[],
+  f1Blocks?: BlockCommand[],
+  f2Blocks?: BlockCommand[],
+  initialVars?: Record<string, number>,
+  initialLists?: Record<string, string[]>
+): string {
+  return blocksToPythonWithLineMap(mainBlocks, f1Blocks, f2Blocks, initialVars, initialLists).code;
 }
 
 /**

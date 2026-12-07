@@ -12,6 +12,24 @@ export type TileType =
   | 'PORTAL'
   | 'CHARGER';
 
+export type SurpriseEventKind =
+  | 'BRIDGE_SPAWN'
+  | 'DISABLE_LASERS'
+  | 'ENERGY_SURGE'
+  | 'SHORTCUT_PORTAL';
+
+export interface TileSurprise {
+  id: string;
+  kind: SurpriseEventKind;
+  title: string;
+  message: string;
+  triggered?: boolean;
+  hidden?: boolean;
+  targetCoords?: { x: number; y: number }[];
+  portalDest?: { x: number; y: number };
+  energyBonus?: number;
+}
+
 export interface TileData {
   type: TileType;
   height: number; // 0 = base, 1 = elevated, 2 = high
@@ -23,6 +41,7 @@ export interface TileData {
   portalPairId?: number; // 1 or 2 for portal pairs
   portalTarget?: { x: number; y: number }; // Target portal coordinates
   switchTargetCoords?: { x: number; y: number }[]; // Coordinates affected by this switch
+  surprise?: TileSurprise;
 }
 
 export type CommandType =
@@ -220,7 +239,19 @@ export interface ExecutionStep {
     isSwitchActive?: boolean;
     isHazardActive?: boolean;
     isChargerUsed?: boolean;
+    portalPairId?: number;
+    portalTarget?: { x: number; y: number };
+    surpriseTriggered?: boolean;
   }[];
+  surpriseTriggered?: {
+    id: string;
+    kind: SurpriseEventKind;
+    title: string;
+    message: string;
+    x: number;
+    y: number;
+    affectedCoords?: { x: number; y: number }[];
+  };
   tilesSnapshot?: TileData[][];
   crystalsCollected: number;
   variablesSnapshot?: Record<string, number>;

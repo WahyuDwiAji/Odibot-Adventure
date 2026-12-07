@@ -15,7 +15,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { getBadgeStatuses, syncUnlockedBadges } from '../data/badges';
+import { ACHIEVEMENT_BADGES, getBadgeStatuses, syncUnlockedBadges } from '../data/badges';
 import {
   LeaderboardEntry,
   LeaderboardSortMode,
@@ -50,7 +50,7 @@ export function getLeaderboardMetrics(progress: UserProgress) {
   const badgeCount = clampInt(
     badgeStatuses.filter((b) => b.unlocked).length,
     0,
-    10
+    ACHIEVEMENT_BADGES.length
   );
   const completedMissions = clampInt(
     Object.keys(progress.completedLevels || {}).length,
@@ -378,7 +378,7 @@ function mapDocToLeaderboardEntry(data: Record<string, unknown>): LeaderboardEnt
     uid: String(data.uid || ''),
     displayName: String(data.displayName || 'Penjelajah Odibot'),
     skinId: normalizeSkin(typeof data.skinId === 'string' ? data.skinId : undefined),
-    badgeCount: clampInt(data.badgeCount, 0, 10),
+    badgeCount: clampInt(data.badgeCount, 0, ACHIEVEMENT_BADGES.length),
     fastestMissionMs: clampInt(data.fastestMissionMs, 0, 3600000),
     fastestLevelTitle: String(data.fastestLevelTitle || ''),
     completedMissions: clampInt(data.completedMissions, 0, 80),

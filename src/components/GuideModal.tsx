@@ -18,7 +18,9 @@ import {
   CheckCircle2,
   BookMarked,
   Keyboard,
+  FileDown,
 } from 'lucide-react';
+import { exportOdibotFeaturesPdf } from '../utils/featurePdfExport';
 
 interface GuideModalProps {
   onClose: () => void;
@@ -34,6 +36,14 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   onReplayWalkthrough,
 }) => {
   const [activeTab, setActiveTab] = useState<GuideTab>('START');
+  const [pdfDownloaded, setPdfDownloaded] = useState(false);
+
+  const handleDownloadPdf = () => {
+    sounds.playClick();
+    exportOdibotFeaturesPdf();
+    setPdfDownloaded(true);
+    window.setTimeout(() => setPdfDownloaded(false), 3000);
+  };
 
   const tabs: { id: GuideTab; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'START', label: '1. Mulai Cepat', shortLabel: 'Mulai', icon: Play },
@@ -43,10 +53,10 @@ export const GuideModal: React.FC<GuideModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-4xl max-h-[92dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-4xl max-h-[92dvh] border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-slate-950/80 shrink-0 gap-2">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800/90 bg-slate-950/80 shrink-0 gap-2">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
               <BookMarked className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -62,6 +72,27 @@ export const GuideModal: React.FC<GuideModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                pdfDownloaded
+                  ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                  : 'bg-emerald-600/20 hover:bg-emerald-500/30 border-emerald-400/45 text-emerald-200'
+              }`}
+              title="Unduh dokumen PDF penjelasan lengkap semua fitur Odibot"
+            >
+              {pdfDownloaded ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+              )}
+              <span className="hidden sm:inline">
+                {pdfDownloaded ? 'PDF Diunduh' : 'Unduh PDF Fitur'}
+              </span>
+              <span className="sm:hidden">{pdfDownloaded ? 'Tersimpan' : 'PDF'}</span>
+            </button>
+
             {onReplayWalkthrough && (
               <button
                 onClick={() => {
@@ -456,9 +487,17 @@ export const GuideModal: React.FC<GuideModalProps> = ({
         {/* Footer */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-4 sm:px-6 py-3 border-t border-slate-800 bg-slate-950/90 shrink-0 text-xs">
           <span className="text-slate-400 hidden sm:inline">
-            Tips: Klik tombol <strong>Panduan</strong> kapan saja saat bermain tanpa menghapus kodemu.
+            Tips: Klik <strong>Unduh PDF Fitur</strong> untuk menyimpan dokumentasi lengkap semua fitur Odibot.
           </span>
           <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-200 border border-emerald-500/45 rounded-xl font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+            >
+              <FileDown className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{pdfDownloaded ? 'PDF Tersimpan' : 'Simpan Dokumen PDF'}</span>
+            </button>
             {onStartFirstMission && (
               <button
                 onClick={() => {

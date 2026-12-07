@@ -3,10 +3,13 @@ import { TOTAL_LEVELS_COUNT } from './data/constants';
 import { getBadgeStatuses, syncUnlockedBadges } from './data/badges';
 import { subscribeCloudAuthSync, syncProgressIfSignedIn } from './services/cloudSyncLoader';
 import { syncStudentProgressToRoom } from './services/classroomService';
-import { QuizScoreRecord, RobotSkinId, UserProgress } from './types/game';
+import { QuizScoreRecord, RobotSkinId, UserProgress, LevelDefinition } from './types/game';
 import { sounds } from './utils/audio';
+import { getChallengeFromCurrentUrl, PeerChallengePayload } from './utils/challengeShare';
 import {
   loadAiLabModal,
+  loadCertificateModal,
+  loadChallengeModal,
   loadConceptModal,
   loadConceptQuizModal,
   loadCurriculumModal,
@@ -22,6 +25,7 @@ import {
   AppSettings,
   applyDomAccessibilitySettings,
   loadAppSettings,
+  saveAppSettings,
 } from './utils/settings';
 import {
   getDailyStreak,
@@ -43,6 +47,8 @@ const SettingsModal = lazy(loadSettingsModal);
 const AiLabModal = lazy(loadAiLabModal);
 const ConceptQuizModal = lazy(loadConceptQuizModal);
 const LiveQuizModal = lazy(loadLiveQuizModal);
+const CertificateModal = lazy(loadCertificateModal);
+const ChallengeModal = lazy(loadChallengeModal);
 
 type GameScreen = 'TITLE' | 'PLAYING';
 
@@ -126,6 +132,14 @@ export default function App() {
   const [showAiLabModal, setShowAiLabModal] = useState(false);
   const [showConceptQuizModal, setShowConceptQuizModal] = useState(false);
   const [showLiveQuizModal, setShowLiveQuizModal] = useState(false);
+  const [showCertificateModal, setShowCertificateModal] = useState(false);
+  const [challengeModalConfig, setChallengeModalConfig] = useState<{
+    mode: 'CREATE' | 'IMPORT';
+    level?: LevelDefinition;
+    blocksUsed?: number;
+    starsEarned?: number;
+  } | null>(null);
+  const [activePeerChallenge, setActivePeerChallenge] = useState<PeerChallengePayload | null>(null);
   const [activeQuizId, setActiveQuizId] = useState<string | undefined>(undefined);
   const [activeConceptTopic, setActiveConceptTopic] = useState<string | undefined>(undefined);
   const [isMuted, setIsMuted] = useState(() => sounds.getMuted());
@@ -259,6 +273,47 @@ export default function App() {
     setShowLiveQuizModal(true);
   }, []);
 
+  const handleOpenCertificate = useCallback(() => {
+    setShowCertificateModal(true);
+  }, []);
+
+  const handleOpenImportChallenge = useCallback(() => {
+    setChallengeModalConfig({ mode: 'IMPORT' });
+  }, []);
+
+  const handleOpenCreateChallenge = useCallback(
+    (level: LevelDefinition, blocksUsed: number, starsEarned: number) => {
+      setChallengeModalConfig({
+        mode: 'CREATE',
+        level,
+        blocksUsed,
+        starsEarned,
+      });
+    },
+    []
+  );
+
+  const handleAcceptPeerChallenge = useCallback(
+    (challenge: PeerChallengePayload) => {
+      setActivePeerChallenge(challenge);
+      setChallengeModalConfig(null);
+      launchGame('LEVEL_ID', challenge.levelId);
+    },
+    [launchGame]
+  );
+
+  useEffect(() => {
+    const challenge = getChallengeFromCurrentUrl();
+    if (!challenge) return;
+    setActivePeerChallenge(challenge);
+    launchGame('LEVEL_ID', challenge.levelId);
+    try {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('challenge');
+      window.history.replaceState({}, '', cleanUrl.toString());
+    } catch {}
+  }, [launchGame]);
+
   const handleUpdateProgress = useCallback((nextProgress: UserProgress) => {
     setProgress(nextProgress);
     try {
@@ -296,6 +351,17 @@ export default function App() {
 
   const handleToggleMute = useCallback(() => {
     setIsMuted(sounds.toggleMute());
+  }, []);
+
+  const handleToggleUiTheme = useCallback(() => {
+    setAppSettings((prev) => {
+      const next: AppSettings = {
+        ...prev,
+        uiTheme: prev.uiTheme === 'neon' ? 'classic' : 'neon',
+      };
+      saveAppSettings(next);
+      return next;
+    });
   }, []);
 
   const handleBackToTitle = useCallback(() => {
@@ -339,7 +405,9 @@ export default function App() {
     showLeaderboardModal ||
     showAiLabModal ||
     showConceptQuizModal ||
-    showLiveQuizModal;
+    showLiveQuizModal ||
+    showCertificateModal ||
+    Boolean(challengeModalConfig);
 
   // Global delegated gentle hover & click audio for all TitleScreen & in-game menu buttons
   useEffect(() => {
@@ -402,7 +470,9 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.code === 'Escape') {
-        if (showLiveQuizModal) setShowLiveQuizModal(false);
+        if (challengeModalConfig) setChallengeModalConfig(null);
+        else if (showCertificateModal) setShowCertificateModal(false);
+        else if (showLiveQuizModal) setShowLiveQuizModal(false);
         else if (showConceptQuizModal) setShowConceptQuizModal(false);
         else if (showAiLabModal) setShowAiLabModal(false);
         else if (showSettingsModal) setShowSettingsModal(false);
@@ -428,6 +498,8 @@ export default function App() {
     screen,
     externalModalOpen,
     launchGame,
+    challengeModalConfig,
+    showCertificateModal,
     showLiveQuizModal,
     showConceptQuizModal,
     showAiLabModal,
@@ -459,6 +531,8 @@ export default function App() {
           onOpenGoogleLogin={handleOpenGoogleLogin}
           onOpenLeaderboard={handleOpenLeaderboard}
           onOpenSkinSelector={handleOpenSkinSelector}
+          onOpenCertificate={handleOpenCertificate}
+          onOpenChallenge={handleOpenImportChallenge}
           userProfile={progress.userProfile}
           currentSkin={progress.customSkin || 'CYAN'}
           isMuted={isMuted}
@@ -471,6 +545,8 @@ export default function App() {
           dailyCompletedToday={dailyCompletedToday}
           dailyStreak={dailyStreak}
           uiLanguage={appSettings.uiLanguage}
+          uiTheme={appSettings.uiTheme}
+          onToggleUiTheme={handleToggleUiTheme}
         />
       ) : (
         <Suspense fallback={<SessionFallback />}>
@@ -487,11 +563,17 @@ export default function App() {
             onOpenQuiz={handleOpenQuiz}
             colorblindMode={appSettings.colorblindMode}
             ttsEnabled={appSettings.ttsEnabled}
+            uiTheme={appSettings.uiTheme}
             onDailyChallengeCompleted={refreshDailyRecord}
             onOpenGuide={handleOpenGuide}
             onOpenGoogleSync={handleOpenGoogleLogin}
             onOpenLeaderboard={handleOpenLeaderboard}
             onOpenSkinSelector={handleOpenSkinSelector}
+            onOpenCertificate={handleOpenCertificate}
+            onOpenChallenge={handleOpenImportChallenge}
+            onOpenCreateChallenge={handleOpenCreateChallenge}
+            activePeerChallenge={activePeerChallenge}
+            onClearPeerChallenge={() => setActivePeerChallenge(null)}
             externalModalOpen={externalModalOpen}
             launchMode={launchMode}
             launchNonce={launchNonce}
@@ -605,6 +687,25 @@ export default function App() {
               }
               setWalkthroughReplayNonce((n) => n + 1);
             }}
+          />
+        )}
+
+        {showCertificateModal && (
+          <CertificateModal
+            progress={progress}
+            onClose={() => setShowCertificateModal(false)}
+          />
+        )}
+
+        {challengeModalConfig && (
+          <ChallengeModal
+            mode={challengeModalConfig.mode}
+            progress={progress}
+            level={challengeModalConfig.level}
+            blocksUsed={challengeModalConfig.blocksUsed}
+            starsEarned={challengeModalConfig.starsEarned}
+            onAcceptChallenge={handleAcceptPeerChallenge}
+            onClose={() => setChallengeModalConfig(null)}
           />
         )}
       </Suspense>

@@ -41,6 +41,15 @@ function cloneTiles(grid: TileData[][]): TileData[][] {
       switchTargetCoords: t.switchTargetCoords
         ? t.switchTargetCoords.map((c) => ({ ...c }))
         : undefined,
+      surprise: t.surprise
+        ? {
+            ...t.surprise,
+            targetCoords: t.surprise.targetCoords
+              ? t.surprise.targetCoords.map((c) => ({ ...c }))
+              : undefined,
+            portalDest: t.surprise.portalDest ? { ...t.surprise.portalDest } : undefined,
+          }
+        : undefined,
     }))
   );
 }
@@ -51,7 +60,18 @@ export interface SimulationResult {
   totalCrystalsCollected: number;
   totalCrystalsInLevel: number;
   failureReason?: string;
+  failureCoord?: { x: number; y: number };
+  failureBlockId?: string;
+  failureScope?: 'MAIN' | 'F1' | 'F2';
   reachedGoal: boolean;
+}
+
+export interface GhostPathPoint {
+  x: number;
+  y: number;
+  height: number;
+  dir: Direction;
+  status: 'OK' | 'FAIL';
 }
 
 export function runSimulation(
@@ -83,9 +103,30 @@ export function runSimulation(
 
   const steps: ExecutionStep[] = [];
   let executionCount = 0;
-  const MAX_STEPS = 250;
+  const MAX_STEPS = 420;
   let failed = false;
   let failureReason = '';
+  let failureCoord: { x: number; y: number } | undefined;
+  let failureBlockId: string | undefined;
+  let failureScope: 'MAIN' | 'F1' | 'F2' | undefined;
+
+  function cleanBlockId(id?: string): string | undefined {
+    if (!id) return undefined;
+    return id.replace(/-(mv|tl|tr|jp|cl|sw)$/, '');
+  }
+
+  function markFailure(
+    reason: string,
+    coord: { x: number; y: number },
+    blockId?: string,
+    scope?: 'MAIN' | 'F1' | 'F2'
+  ) {
+    failed = true;
+    failureReason = reason;
+    failureCoord = { x: coord.x, y: coord.y };
+    failureBlockId = cleanBlockId(blockId);
+    failureScope = scope;
+  }
 
   function canPushCrate(
     crateX: number,
@@ -304,10 +345,11 @@ export function runSimulation(
 
   function applyLandingEffects(
     tileChanges: NonNullable<ExecutionStep['tileStateChanges']>
-  ): string[] {
+  ): { notes: string[]; surpriseTriggered?: ExecutionStep['surpriseTriggered'] } {
     const notes: string[] = [];
+    let surpriseTriggered: ExecutionStep['surpriseTriggered'] | undefined;
     const landedTile = tiles[currentPos.y]?.[currentPos.x];
-    if (!landedTile) return notes;
+    if (!landedTile) return { notes };
 
     if (landedTile.type === 'CHARGER' && !landedTile.isChargerUsed) {
       landedTile.isChargerUsed = true;
@@ -321,6 +363,105 @@ export function runSimulation(
       }
     }
 
+    if (landedTile.surprise && !landedTile.surprise.triggered) {
+      const s = landedTile.surprise;
+      s.triggered = true;
+      tileChanges.push({ x: currentPos.x, y: currentPos.y, surpriseTriggered: true });
+      const affectedCoords: { x: number; y: number }[] = [];
+
+      if (s.kind === 'BRIDGE_SPAWN') {
+        (s.targetCoords || []).forEach((coord) => {
+          const target = tiles[coord.y]?.[coord.x];
+          if (target) {
+            target.type = 'PATH';
+            target.height = landedTile.height;
+            tileChanges.push({
+              x: coord.x,
+              y: coord.y,
+              type: 'PATH',
+              height: landedTile.height,
+            });
+            affectedCoords.push({ x: coord.x, y: coord.y });
+          }
+        });
+      } else if (s.kind === 'DISABLE_LASERS') {
+        if (s.targetCoords && s.targetCoords.length > 0) {
+          s.targetCoords.forEach((coord) => {
+            const target = tiles[coord.y]?.[coord.x];
+            if (target && target.type === 'HAZARD' && target.isHazardActive) {
+              target.isHazardActive = false;
+              tileChanges.push({ x: coord.x, y: coord.y, isHazardActive: false });
+              affectedCoords.push({ x: coord.x, y: coord.y });
+            }
+          });
+        } else {
+          tiles.forEach((row, ry) => {
+            row.forEach((target, rx) => {
+              if (target.type === 'HAZARD' && target.isHazardActive) {
+                target.isHazardActive = false;
+                tileChanges.push({ x: rx, y: ry, isHazardActive: false });
+                affectedCoords.push({ x: rx, y: ry });
+              }
+            });
+          });
+        }
+        if (variables['saklar_aktif'] !== undefined) {
+          variables['saklar_aktif'] = 1;
+        }
+      } else if (s.kind === 'ENERGY_SURGE') {
+        const bonus = s.energyBonus ?? 6;
+        if (variables['baterai'] !== undefined) {
+          variables['baterai'] += bonus;
+        } else {
+          variables['baterai'] = bonus;
+        }
+      } else if (s.kind === 'SHORTCUT_PORTAL') {
+        const entryCoord = s.targetCoords?.[0] || { x: currentPos.x, y: currentPos.y };
+        const destCoord = s.portalDest;
+        const entryTile = tiles[entryCoord.y]?.[entryCoord.x];
+        const destTile = destCoord ? tiles[destCoord.y]?.[destCoord.x] : undefined;
+        if (entryTile && destTile && destCoord) {
+          entryTile.type = 'PORTAL';
+          entryTile.portalPairId = 2;
+          entryTile.portalTarget = { x: destCoord.x, y: destCoord.y };
+          tileChanges.push({
+            x: entryCoord.x,
+            y: entryCoord.y,
+            type: 'PORTAL',
+            portalPairId: 2,
+            portalTarget: { x: destCoord.x, y: destCoord.y },
+          });
+
+          destTile.type = 'PORTAL';
+          destTile.portalPairId = 2;
+          destTile.portalTarget = { x: entryCoord.x, y: entryCoord.y };
+          tileChanges.push({
+            x: destCoord.x,
+            y: destCoord.y,
+            type: 'PORTAL',
+            portalPairId: 2,
+            portalTarget: { x: entryCoord.x, y: entryCoord.y },
+          });
+
+          affectedCoords.push(
+            { x: entryCoord.x, y: entryCoord.y },
+            { x: destCoord.x, y: destCoord.y }
+          );
+        }
+      }
+
+      notes.push(`KEJUTAN! ${s.title}`);
+      surpriseTriggered = {
+        id: s.id,
+        kind: s.kind,
+        title: s.title,
+        message: s.message,
+        x: currentPos.x,
+        y: currentPos.y,
+        affectedCoords,
+      };
+    }
+
     if (landedTile.type === 'PORTAL') {
       const dest = findPortalDestination(currentPos.x, currentPos.y);
       if (dest) {
@@ -330,7 +471,7 @@ export function runSimulation(
       }
     }
 
-    return notes;
+    return { notes, surpriseTriggered };
   }
 
   function pushStep(
@@ -362,9 +503,12 @@ export function runSimulation(
         status: 'BLOCKED',
         message: 'Fungsi memanggil dirinya sendiri terlalu banyak (infinite recursion)!',
       });
-      failed = true;
-      failureReason =
-        'Batas pemanggilan fungsi berulang tercapai! Jangan panggil F1/F2 di dalam dirinya sendiri tanpa henti.';
+      markFailure(
+        'Batas pemanggilan fungsi berulang tercapai! Jangan panggil F1/F2 di dalam dirinya sendiri tanpa henti.',
+        currentPos,
+        blocks[0]?.id,
+        scope
+      );
       return;
     }
 
@@ -386,9 +530,12 @@ export function runSimulation(
                 status: 'OUT_OF_ENERGY',
                 message: 'Baterai Kodi habis! Perhatikan penggunaan energi.',
               });
-              failed = true;
-              failureReason =
-                'Baterai robot habis sebelum sampai tujuan! Gunakan loop, charger, atau optimasi langkah.';
+              markFailure(
+                'Baterai robot habis sebelum sampai tujuan! Gunakan loop, charger, atau optimasi langkah.',
+                currentPos,
+                block.id,
+                scope
+              );
               return;
             }
             variables['baterai'] -= 1;
@@ -413,8 +560,12 @@ export function runSimulation(
               status: 'FALLEN',
               message: 'Kodi jatuh keluar dari platform stasiun luar angkasa!',
             });
-            failed = true;
-            failureReason = 'Kodi jatuh ke jurang ruang hampa! Periksa langkah atau arah belok.';
+            markFailure(
+              'Kodi jatuh ke jurang ruang hampa! Periksa langkah atau arah belok.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -430,8 +581,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Kodi menabrak tebing! Gunakan blok "Lompat" untuk mendaki.',
             });
-            failed = true;
-            failureReason = 'Kodi menabrak ubin yang lebih tinggi. Gunakan instruksi Lompat!';
+            markFailure(
+              'Kodi menabrak ubin yang lebih tinggi. Gunakan instruksi Lompat!',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -445,8 +600,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Ketinggian terlalu curam untuk melangkah! Gunakan "Lompat" untuk turun dengan aman.',
             });
-            failed = true;
-            failureReason = 'Kodi tidak bisa melangkah turun tanpa instruksi Lompat.';
+            markFailure(
+              'Kodi tidak bisa melangkah turun tanpa instruksi Lompat.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -460,8 +619,12 @@ export function runSimulation(
               status: 'ZAPPED',
               message: 'Kodi terkena sengatan laser merah!',
             });
-            failed = true;
-            failureReason = 'Laser merah aktif menghalangi jalan! Injak saklar terlebih dahulu.';
+            markFailure(
+              'Laser merah aktif menghalangi jalan! Injak saklar terlebih dahulu.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -481,8 +644,12 @@ export function runSimulation(
                 status: 'BLOCKED',
                 message: pushCheck.reason || 'Peti terhalang dan tidak dapat didorong!',
               });
-              failed = true;
-              failureReason = pushCheck.reason || 'Peti tidak dapat didorong ke depan.';
+              markFailure(
+                pushCheck.reason || 'Peti tidak dapat didorong ke depan.',
+                fwd,
+                block.id,
+                scope
+              );
               return;
             }
 
@@ -521,7 +688,8 @@ export function runSimulation(
             variables['langkah'] += 1;
           }
 
-          extraNotes.push(...applyLandingEffects(tileChanges));
+          const landingResult = applyLandingEffects(tileChanges);
+          extraNotes.push(...landingResult.notes);
 
           pushStep({
             blockId: block.id,
@@ -529,6 +697,7 @@ export function runSimulation(
             action: 'MOVE_FORWARD',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             tileStateChanges: tileChanges.length > 0 ? tileChanges : undefined,
+            surpriseTriggered: landingResult.surpriseTriggered,
             crystalsCollected,
             status: 'SUCCESS',
             message: extraNotes.length > 0 ? extraNotes.join(' ') : 'Maju satu langkah.',
@@ -587,8 +756,7 @@ export function runSimulation(
               status: 'FALLEN',
               message: 'Kodi melompat keluar dari stasiun!',
             });
-            failed = true;
-            failureReason = 'Kodi melompat ke jurang hampa!';
+            markFailure('Kodi melompat ke jurang hampa!', fwd, block.id, scope);
             return;
           }
 
@@ -603,9 +771,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Dinding terlalu tinggi untuk dilompati!',
             });
-            failed = true;
-            failureReason =
-              'Dinding terlalu tinggi (+2 tingkat). Lompatan hanya bisa menjangkau selisih 1 tingkat.';
+            markFailure(
+              'Dinding terlalu tinggi (+2 tingkat). Lompatan hanya bisa menjangkau selisih 1 tingkat.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -619,8 +790,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Ada peti di depan! Gunakan "Maju" untuk mendorongnya.',
             });
-            failed = true;
-            failureReason = 'Tidak bisa melompat langsung ke atas ubin yang berisi peti.';
+            markFailure(
+              'Tidak bisa melompat langsung ke atas ubin yang berisi peti.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -634,8 +809,12 @@ export function runSimulation(
               status: 'ZAPPED',
               message: 'Kodi terkena sengatan laser merah!',
             });
-            failed = true;
-            failureReason = 'Laser merah aktif menghalangi jalan! Injak saklar terlebih dahulu.';
+            markFailure(
+              'Laser merah aktif menghalangi jalan! Injak saklar terlebih dahulu.',
+              fwd,
+              block.id,
+              scope
+            );
             return;
           }
 
@@ -646,7 +825,7 @@ export function runSimulation(
           }
 
           const tileChanges: NonNullable<ExecutionStep['tileStateChanges']> = [];
-          const extraNotes = applyLandingEffects(tileChanges);
+          const { notes: extraNotes, surpriseTriggered } = applyLandingEffects(tileChanges);
 
           pushStep({
             blockId: block.id,
@@ -654,6 +833,7 @@ export function runSimulation(
             action: 'JUMP',
             robotState: { x: currentPos.x, y: currentPos.y, height: currentHeight, dir: currentDir },
             tileStateChanges: tileChanges.length > 0 ? tileChanges : undefined,
+            surpriseTriggered,
             crystalsCollected,
             status: 'SUCCESS',
             message: extraNotes.length > 0 ? `Melompat! ${extraNotes.join(' ')}` : 'Melompat!',
@@ -777,9 +957,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Blok "Ulangi (Loop)" masih kosong! Masukkan perintah ke dalamnya terlebih dahulu.',
             });
-            failed = true;
-            failureReason =
-              'Blok "Ulangi (Loop)" masih kosong! Klik kotak Ulangi lalu tekan balok Maju/Lompat/Ambil untuk mengisinya.';
+            markFailure(
+              'Blok "Ulangi (Loop)" masih kosong! Klik kotak Ulangi lalu tekan balok Maju/Lompat/Ambil untuk mengisinya.',
+              currentPos,
+              block.id,
+              scope
+            );
             return;
           }
           const count = block.repeatCount || 2;
@@ -810,9 +993,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Blok "Selama (While)" masih kosong! Masukkan perintah ke dalamnya terlebih dahulu.',
             });
-            failed = true;
-            failureReason =
-              'Blok "Selama (While)" masih kosong! Masukkan perintah (misal Maju & Ambil Kristal) ke dalam kotak loop terlebih dahulu.';
+            markFailure(
+              'Blok "Selama (While)" masih kosong! Masukkan perintah (misal Maju & Ambil Kristal) ke dalam kotak loop terlebih dahulu.',
+              currentPos,
+              block.id,
+              scope
+            );
             return;
           }
           const vName = block.varName || 'baterai';
@@ -844,8 +1030,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: `Perulangan "Selama (${vName} ${op} ${targetVal})" tidak berhenti!`,
             });
-            failed = true;
-            failureReason = `Loop "Selama (${vName} ${op} ${targetVal})" berjalan tanpa henti! Pastikan nilai ${vName} berubah di dalam loop.`;
+            markFailure(
+              `Loop "Selama (${vName} ${op} ${targetVal})" berjalan tanpa henti! Pastikan nilai ${vName} berubah di dalam loop.`,
+              currentPos,
+              block.id,
+              scope
+            );
             return;
           }
           break;
@@ -989,9 +1179,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Fungsi F1() masih kosong! Buka tab F1 lalu masukkan perintahnya.',
             });
-            failed = true;
-            failureReason =
-              'Fungsi F1() masih kosong! Klik tab F1 di sebelah Program Utama lalu isi perintahnya.';
+            markFailure(
+              'Fungsi F1() masih kosong! Klik tab F1 di sebelah Program Utama lalu isi perintahnya.',
+              currentPos,
+              block.id,
+              scope
+            );
             return;
           }
           executeBlockList(f1Blocks, 'F1', depth + 1);
@@ -1009,9 +1202,12 @@ export function runSimulation(
               status: 'BLOCKED',
               message: 'Fungsi F2() masih kosong! Buka tab F2 lalu masukkan perintahnya.',
             });
-            failed = true;
-            failureReason =
-              'Fungsi F2() masih kosong! Klik tab F2 di sebelah Program Utama lalu isi perintahnya.';
+            markFailure(
+              'Fungsi F2() masih kosong! Klik tab F2 di sebelah Program Utama lalu isi perintahnya.',
+              currentPos,
+              block.id,
+              scope
+            );
             return;
           }
           executeBlockList(f2Blocks, 'F2', depth + 1);
@@ -1025,9 +1221,13 @@ export function runSimulation(
   executeBlockList(mainBlocks, 'MAIN', 0);
 
   if (executionCount >= MAX_STEPS) {
-    failed = true;
-    failureReason =
-      'Batas langkah maksimum tercapai! Kemungkinan terdapat perulangan tanpa henti (infinite loop).';
+    const lastStep = steps[steps.length - 1];
+    markFailure(
+      'Batas langkah maksimum tercapai! Kemungkinan terdapat perulangan tanpa henti (infinite loop).',
+      currentPos,
+      lastStep?.blockId,
+      lastStep?.scope
+    );
   }
 
   const finalTile = tiles[currentPos.y]?.[currentPos.x];
@@ -1037,9 +1237,17 @@ export function runSimulation(
   const success = reachedGoal && allCrystalsCollected;
 
   if (!failed && !reachedGoal) {
+    const lastStep = steps[steps.length - 1];
     failureReason = 'Kodi belum sampai di ubin Terminal Emas Tujuan.';
+    failureCoord = { x: currentPos.x, y: currentPos.y };
+    failureBlockId = cleanBlockId(lastStep?.blockId);
+    failureScope = lastStep?.scope;
   } else if (!failed && reachedGoal && !allCrystalsCollected) {
+    const lastStep = steps[steps.length - 1];
     failureReason = `Masih ada ${totalCrystalsInLevel - crystalsCollected} kristal yang belum terkumpul!`;
+    failureCoord = { x: currentPos.x, y: currentPos.y };
+    failureBlockId = cleanBlockId(lastStep?.blockId);
+    failureScope = lastStep?.scope;
   }
 
   // Enrich steps with real computer trace log
@@ -1060,6 +1268,67 @@ export function runSimulation(
     totalCrystalsCollected: crystalsCollected,
     totalCrystalsInLevel,
     failureReason,
+    failureCoord,
+    failureBlockId,
+    failureScope,
     reachedGoal,
+  };
+}
+
+export function computeGhostPath(
+  level: LevelDefinition,
+  mainBlocks: BlockCommand[],
+  f1Blocks: BlockCommand[] = [],
+  f2Blocks: BlockCommand[] = []
+): { points: GhostPathPoint[]; success: boolean; failureCoord?: { x: number; y: number } } {
+  if (mainBlocks.length === 0) {
+    return { points: [], success: false };
+  }
+
+  const result = runSimulation(level, mainBlocks, f1Blocks, f2Blocks);
+  const startH = level.tiles[level.startPos.y]?.[level.startPos.x]?.height ?? 0;
+  const points: GhostPathPoint[] = [
+    {
+      x: level.startPos.x,
+      y: level.startPos.y,
+      height: startH,
+      dir: level.startDir,
+      status: 'OK',
+    },
+  ];
+
+  for (let i = 0; i < result.steps.length; i++) {
+    const step = result.steps[i];
+    const isFail =
+      step.status === 'FALLEN' ||
+      step.status === 'BLOCKED' ||
+      step.status === 'ZAPPED' ||
+      step.status === 'OUT_OF_ENERGY';
+    const last = points[points.length - 1];
+    const moved =
+      step.robotState.x !== last.x ||
+      step.robotState.y !== last.y ||
+      step.robotState.height !== last.height;
+
+    if (moved) {
+      points.push({
+        x: step.robotState.x,
+        y: step.robotState.y,
+        height: step.robotState.height,
+        dir: step.robotState.dir,
+        status: isFail ? 'FAIL' : 'OK',
+      });
+    } else {
+      last.dir = step.robotState.dir;
+      if (isFail) {
+        last.status = 'FAIL';
+      }
+    }
+  }
+
+  return {
+    points,
+    success: result.success,
+    failureCoord: result.failureCoord,
   };
 }

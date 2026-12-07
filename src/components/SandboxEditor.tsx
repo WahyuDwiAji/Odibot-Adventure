@@ -13,8 +13,10 @@ import {
   decodeSandboxMapShareCode,
   deleteSandboxMap,
   encodeSandboxMapShareCode,
+  isSandboxSignatureVerified,
   loadSavedSandboxMaps,
   saveSandboxMap,
+  validateSandboxSolvability,
 } from '../utils/sandboxStorage';
 import {
   checkUserLikedLevel,
@@ -26,20 +28,21 @@ import {
   toggleCommunityLevelLike,
 } from '../services/communityService';
 import { auth } from '../firebase';
+import { OdibotModeIcon, SandboxBrushId, SandboxTileIcon } from './OdibotIcons';
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   FolderOpen,
   Globe,
   Heart,
-  Link2,
   Loader2,
   Play,
   RefreshCw,
   RotateCcw,
   Save,
   Share2,
-  Sparkles,
+  ShieldCheck,
   Trash2,
   UploadCloud,
   X,
@@ -405,12 +408,50 @@ export const SandboxEditor: React.FC<SandboxEditorProps> = ({
     showToast(`Peta impor "${decoded.name}" siap dimainkan!`);
   };
 
+  const solvability = useMemo(
+    () =>
+      validateSandboxSolvability({
+        gridSize,
+        startPos,
+        startDir,
+        tiles,
+      }),
+    [gridSize, startPos, startDir, tiles]
+  );
+
+  const isPlaytestVerified = useMemo(
+    () => isSandboxSignatureVerified(solvability.signature),
+    [solvability.signature]
+  );
+
+  const canPublishArena =
+    solvability.solvable && (!solvability.hasDynamicObstacles || isPlaytestVerified);
+
   const handlePublishToCommunity = async () => {
     sounds.playClick();
+    if (!auth.currentUser) {
+      showToast('Masuk dengan akun Google terlebih dahulu untuk mempublikasikan arena.');
+      return;
+    }
+    if (!solvability.solvable) {
+      showToast(`Tidak bisa publikasi: ${solvability.reason}`);
+      return;
+    }
+    if (solvability.hasDynamicObstacles && !isPlaytestVerified) {
+      showToast(
+        'Arena memiliki Peti Dorong / Laser! Klik "Uji & Mainkan" dan selesaikan 1× untuk memverifikasi kelayakan.'
+      );
+      return;
+    }
+    const cleanTitle = (mapName.trim() || 'Arena Kustom Odibot').trim();
+    if (cleanTitle.length < 3 || cleanTitle.length > 60) {
+      showToast('Judul arena harus terdiri dari 3 hingga 60 karakter.');
+      return;
+    }
     setIsPublishing(true);
     try {
       const created = await publishCommunityLevel({
-        title: mapName.trim() || 'Arena Kustom Odibot',
+        title: cleanTitle,
         difficulty: publishDifficulty,
         fase: publishFase,
         gridSize,
@@ -483,12 +524,14 @@ export const SandboxEditor: React.FC<SandboxEditorProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[94dvh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-4xl rounded-2xl overflow-hidden flex flex-col max-h-[94dvh]">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-950/75 gap-2 shrink-0">
-          <div className="flex items-center gap-2 text-amber-400 min-w-0">
-            <Sparkles className="w-5 h-5 shrink-0" />
+          <div className="flex items-center gap-2.5 text-amber-400 min-w-0">
+            <span className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/50 flex items-center justify-center shrink-0">
+              <OdibotModeIcon name="SANDBOX" className="w-5 h-5" />
+            </span>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold font-display text-white truncate">
                 Studio Kreatif Sandbox
@@ -784,50 +827,91 @@ export const SandboxEditor: React.FC<SandboxEditorProps> = ({
 
             {/* Publish to Community Bar */}
             {showPublishBar && (
-              <div className="p-3 sm:p-4 bg-indigo-950/60 border-b border-indigo-500/40 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-indigo-200">Publikasikan "{mapName}":</span>
-                  <select
-                    value={publishFase}
-                    onChange={(e) => setPublishFase(e.target.value as 'FASE_C' | 'FASE_D' | 'FASE_E')}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
-                  >
-                    <option value="FASE_C">Fase C (SD)</option>
-                    <option value="FASE_D">Fase D (SMP)</option>
-                    <option value="FASE_E">Fase E (SMA)</option>
-                  </select>
-                  <select
-                    value={publishDifficulty}
-                    onChange={(e) => setPublishDifficulty(e.target.value as 'MUDAH' | 'SEDANG' | 'SULIT')}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
-                  >
-                    <option value="MUDAH">Mudah</option>
-                    <option value="SEDANG">Sedang</option>
-                    <option value="SULIT">Sulit</option>
-                  </select>
-                  {!userProgress?.userProfile && (
-                    <span className="text-[11px] text-amber-300">
-                      (Perlu masuk akun Google di menu Profil)
-                    </span>
-                  )}
+              <div className="p-3 sm:p-4 bg-indigo-950/60 border-b border-indigo-500/40 space-y-2.5 text-xs shrink-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-indigo-200">Publikasikan &ldquo;{mapName}&rdquo;:</span>
+                    <select
+                      value={publishFase}
+                      onChange={(e) => setPublishFase(e.target.value as 'FASE_C' | 'FASE_D' | 'FASE_E')}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                    >
+                      <option value="FASE_C">Fase C (SD)</option>
+                      <option value="FASE_D">Fase D (SMP)</option>
+                      <option value="FASE_E">Fase E (SMA)</option>
+                    </select>
+                    <select
+                      value={publishDifficulty}
+                      onChange={(e) => setPublishDifficulty(e.target.value as 'MUDAH' | 'SEDANG' | 'SULIT')}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+                    >
+                      <option value="MUDAH">Mudah</option>
+                      <option value="SEDANG">Sedang</option>
+                      <option value="SULIT">Sulit</option>
+                    </select>
+                    {!userProgress?.userProfile && (
+                      <span className="text-[11px] text-amber-300">
+                        (Perlu masuk akun Google di menu Profil)
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handlePublishToCommunity()}
+                      disabled={isPublishing || !canPublishArena}
+                      className="min-h-[34px] px-3.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold flex items-center gap-1.5 disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      {isPublishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
+                      <span>Kirim ke Galeri</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPublishBar(false)}
+                      className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                    >
+                      Batal
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => void handlePublishToCommunity()}
-                    disabled={isPublishing}
-                    className="min-h-[34px] px-3.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {isPublishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UploadCloud className="w-3.5 h-3.5" />}
-                    <span>Kirim ke Galeri</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowPublishBar(false)}
-                    className="min-h-[34px] px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-                  >
-                    Batal
-                  </button>
+
+                {/* Live Solvability Check Banner */}
+                <div
+                  className={`px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                    !solvability.solvable
+                      ? 'bg-rose-950/75 border-rose-500/45 text-rose-200'
+                      : isPlaytestVerified
+                      ? 'bg-emerald-950/70 border-emerald-500/45 text-emerald-200'
+                      : solvability.hasDynamicObstacles
+                      ? 'bg-amber-950/70 border-amber-500/45 text-amber-200'
+                      : 'bg-cyan-950/70 border-cyan-500/45 text-cyan-200'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    {!solvability.solvable || (solvability.hasDynamicObstacles && !isPlaytestVerified) ? (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {!solvability.solvable
+                        ? solvability.reason
+                        : isPlaytestVerified
+                        ? 'Terverifikasi Menang & Siap Publikasi!'
+                        : solvability.hasDynamicObstacles
+                        ? 'Peta memiliki Peti/Laser — klik "Uji & Mainkan" dan menangkan 1× sebelum publikasi.'
+                        : `${solvability.reason} (${solvability.reachableCrystals} kristal terhubung)`}
+                    </span>
+                  </div>
+                  {solvability.solvable && !isPlaytestVerified && (
+                    <button
+                      type="button"
+                      onClick={handleStartPlay}
+                      className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10px] shrink-0"
+                    >
+                      Uji Sekarang →
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -932,11 +1016,11 @@ export const SandboxEditor: React.FC<SandboxEditorProps> = ({
                       sounds.playClick();
                       setActiveBrush(tool.id as BrushTool);
                     }}
-                    className={`min-h-[34px] py-1 px-2 rounded-lg font-medium text-center transition-all flex items-center justify-center gap-1 ${tool.color} ${
-                      activeBrush === tool.id ? 'ring-2 ring-white shadow-md' : 'opacity-85 hover:opacity-100'
+                    className={`min-h-[36px] py-1 px-2 rounded-lg font-medium text-left transition-all flex items-center justify-start gap-1.5 ${tool.color} ${
+                      activeBrush === tool.id ? 'ring-2 ring-white shadow-md scale-[1.01]' : 'opacity-88 hover:opacity-100'
                     }`}
                   >
-                    {tool.id === 'LINK_SWITCH' && <Link2 className="w-3.5 h-3.5 shrink-0" />}
+                    <SandboxTileIcon kind={tool.id as SandboxBrushId} className="w-4 h-4 shrink-0" />
                     <span className="truncate">{tool.label}</span>
                   </button>
                 ))}
@@ -1006,20 +1090,36 @@ export const SandboxEditor: React.FC<SandboxEditorProps> = ({
                           </span>
                         )}
                         {cell.hasCrystal && (
-                          <span className="text-amber-400 font-bold text-xs">💎</span>
+                          <SandboxTileIcon kind="CRYSTAL" className="w-4 h-4 text-amber-300" />
                         )}
                         {cell.hasCrate && (
-                          <span className="text-orange-300 font-bold text-[10px]">
-                            {colorblindMode ? '[PETI]' : '📦'}
+                          <span className="inline-flex items-center gap-0.5 text-orange-300 font-bold text-[9px]">
+                            <SandboxTileIcon kind="CRATE" className="w-3.5 h-3.5" />
+                            {colorblindMode && '[PETI]'}
                           </span>
                         )}
-                        <span className="truncate max-w-full px-0.5">
+                        {!cell.hasCrystal && !cell.hasCrate && cell.type === 'GOAL' && (
+                          <SandboxTileIcon kind="GOAL" className="w-4 h-4 text-amber-300" />
+                        )}
+                        {!cell.hasCrystal && !cell.hasCrate && cell.type === 'CHARGER' && (
+                          <SandboxTileIcon kind="CHARGER" className="w-4 h-4 text-lime-300" />
+                        )}
+                        {!cell.hasCrystal && !cell.hasCrate && cell.type === 'HAZARD' && (
+                          <SandboxTileIcon kind="HAZARD" className="w-4 h-4 text-rose-300" />
+                        )}
+                        {!cell.hasCrystal && !cell.hasCrate && cell.type === 'SWITCH' && (
+                          <SandboxTileIcon kind="SWITCH" className="w-4 h-4 text-emerald-300" />
+                        )}
+                        {!cell.hasCrystal && !cell.hasCrate && cell.type === 'PORTAL' && (
+                          <SandboxTileIcon kind="PORTAL" className="w-4 h-4 text-violet-300" />
+                        )}
+                        <span className="truncate max-w-full px-0.5 leading-tight">
                           {cell.type === 'EMPTY'
                             ? 'Jurang'
                             : cell.type === 'PORTAL'
                             ? `P${cell.portalPairId || 1}`
                             : cell.type === 'CHARGER'
-                            ? 'CHG ⚡'
+                            ? 'CHG'
                             : colorblindMode && cell.type === 'COLOR_BLUE'
                             ? 'BIRU [B]'
                             : colorblindMode && cell.type === 'COLOR_YELLOW'

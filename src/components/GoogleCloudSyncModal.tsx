@@ -10,6 +10,8 @@ import {
   syncUserProgressAndLeaderboard,
 } from '../services/leaderboardService';
 import { sounds } from '../utils/audio';
+import { TOTAL_LEVELS_COUNT } from '../data/constants';
+import { OdibotModeIcon } from './OdibotIcons';
 import {
   X,
   CheckCircle2,
@@ -19,11 +21,9 @@ import {
   Upload,
   LogOut,
   Shield,
-  Award,
   Lock,
   Cloud,
   User,
-  Trophy,
 } from 'lucide-react';
 
 interface GoogleCloudSyncModalProps {
@@ -246,13 +246,13 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl max-h-[92dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-2xl max-h-[92dvh] rounded-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-slate-950/70 shrink-0 gap-2">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-md shrink-0 text-slate-950">
-              <Award className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 flex items-center justify-center shadow-md shadow-amber-500/25 shrink-0 text-slate-950 ring-1 ring-amber-200/70">
+              <OdibotModeIcon name="MEDAL" className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-bold font-display text-white truncate">
@@ -289,7 +289,7 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                 : 'text-slate-400 hover:text-white hover:bg-slate-800'
             }`}
           >
-            <Award className="w-3.5 h-3.5" />
+            <OdibotModeIcon name="MEDAL" className="w-3.5 h-3.5" />
             <span>Profil &amp; Lencana ({unlockedBadgesCount}/{badgeStatuses.length})</span>
           </button>
 
@@ -378,7 +378,7 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                     }}
                     className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold shadow-sm transition-colors flex items-center gap-1.5 shrink-0"
                   >
-                    <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                    <OdibotModeIcon name="TROPHY" className="w-3.5 h-3.5 text-amber-400" />
                     <span>Papan Peringkat</span>
                   </button>
                 )}
@@ -401,26 +401,30 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
                 <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800">
                   <span className="text-[10px] sm:text-[11px] text-slate-400 block mb-0.5">Misi Selesai</span>
-                  <span className="text-base sm:text-lg font-bold text-cyan-400 font-mono tabular-nums">
-                    {totalCompleted}/64
+                  <span className="text-base sm:text-lg font-bold text-cyan-400 font-mono tabular-nums inline-flex items-center justify-center gap-1">
+                    <OdibotModeIcon name="MISSIONS" className="w-4 h-4" />
+                    {totalCompleted}/{TOTAL_LEVELS_COUNT}
                   </span>
                 </div>
                 <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800">
                   <span className="text-[10px] sm:text-[11px] text-slate-400 block mb-0.5">Total Bintang</span>
-                  <span className="text-base sm:text-lg font-bold text-amber-400 font-mono tabular-nums">
-                    ⭐ {totalStars}
+                  <span className="text-base sm:text-lg font-bold text-amber-400 font-mono tabular-nums inline-flex items-center justify-center gap-1">
+                    <BadgeIcon name="Star" className="w-4 h-4" />
+                    {totalStars}
                   </span>
                 </div>
                 <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800">
                   <span className="text-[10px] sm:text-[11px] text-slate-400 block mb-0.5">Lencana Terbuka</span>
-                  <span className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums">
-                    🏅 {unlockedBadgesCount}/{badgeStatuses.length}
+                  <span className="text-base sm:text-lg font-bold text-emerald-400 font-mono tabular-nums inline-flex items-center justify-center gap-1">
+                    <OdibotModeIcon name="MEDAL" className="w-4 h-4" />
+                    {unlockedBadgesCount}/{badgeStatuses.length}
                   </span>
                 </div>
                 <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800">
                   <span className="text-[10px] sm:text-[11px] text-slate-400 block mb-0.5">Rekor Tercepat</span>
-                  <span className="text-base sm:text-lg font-bold text-sky-300 font-mono tabular-nums">
-                    ⚡ {formatDurationMs(progress.stats?.fastestMissionMs)}
+                  <span className="text-base sm:text-lg font-bold text-sky-300 font-mono tabular-nums inline-flex items-center justify-center gap-1">
+                    <BadgeIcon name="Zap" className="w-4 h-4" />
+                    {formatDurationMs(progress.stats?.fastestMissionMs)}
                   </span>
                 </div>
               </div>
@@ -428,7 +432,7 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
               {/* Badges Filter Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
-                  <Award className="w-4 h-4 text-amber-400" />
+                  <OdibotModeIcon name="MEDAL" className="w-4 h-4 text-amber-400" />
                   <span>Koleksi Lencana Prestasi</span>
                 </h3>
 

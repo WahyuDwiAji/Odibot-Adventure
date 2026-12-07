@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   BookOpen,
   Brain,
   Check,
@@ -8,6 +9,7 @@ import {
   ClipboardCopy,
   Download,
   FileSpreadsheet,
+  FileText,
   GraduationCap,
   Loader2,
   Play,
@@ -24,7 +26,8 @@ import {
   CURRICULUM_FASE_META,
   CurriculumFase,
 } from '../data/curriculumCpAtp';
-import { ALL_LEVELS } from '../data/levels';
+import { ALL_LEVELS, ZONES } from '../data/levels';
+import { TOTAL_LEVELS_COUNT } from '../data/constants';
 import {
   ClassAssignmentPackage,
   LiveClassroomRoom,
@@ -33,9 +36,11 @@ import {
 } from '../types/game';
 import { sounds } from '../utils/audio';
 import {
+  exportCompletionCertificatePdf,
   exportFullClassReportCsv,
   exportStudentReportCsv,
   exportStudentReportHtml,
+  exportStudentReportPdf,
 } from '../utils/reportExport';
 import {
   createLiveClassroom,
@@ -129,6 +134,30 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
       atpProgressList.reduce((acc, item) => acc + item.percent, 0) / atpProgressList.length
     );
   }, [atpProgressList]);
+
+  const completedSectors = useMemo(
+    () =>
+      ZONES.filter(
+        (z) =>
+          z.levelIds.length > 0 &&
+          z.levelIds.every((id) => Boolean(progress.completedLevels[id]))
+      ),
+    [progress.completedLevels]
+  );
+
+  const totalCompletedLevels = Object.keys(progress.completedLevels).length;
+  const isAllMasterCompleted = totalCompletedLevels >= TOTAL_LEVELS_COUNT;
+  const isFaseCompleted = overallFasePercent === 100;
+
+  const faseRemainingCount = useMemo(() => {
+    const uniqueIds = new Set<string>();
+    atpProgressList.forEach(({ item }) => {
+      item.mappedLevelIds.forEach((id) => {
+        if (!progress.completedLevels[id]) uniqueIds.add(id);
+      });
+    });
+    return uniqueIds.size;
+  }, [atpProgressList, progress.completedLevels]);
 
   const levelLookup = useMemo(() => {
     const map = new Map<string, { title: string; levelNumber: number }>();
@@ -330,8 +359,8 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-5 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-5xl max-h-[92dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-5 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-5xl max-h-[92dvh] rounded-2xl flex flex-col overflow-hidden text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-950/85 gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -467,6 +496,25 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                     type="button"
                     onClick={() => {
                       sounds.playClick();
+                      exportStudentReportPdf({
+                        progress,
+                        studentName,
+                        className,
+                        schoolName,
+                        teacherName,
+                        fase: selectedFase,
+                      });
+                    }}
+                    className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Unduh Rapor PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
                       exportStudentReportCsv({
                         progress,
                         studentName,
@@ -478,7 +526,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                     className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Unduh Rekap ATP (.CSV)</span>
+                    <span>Rekap ATP (.CSV)</span>
                   </button>
                 </div>
               </div>
@@ -710,7 +758,25 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        exportStudentReportPdf({
+                          progress,
+                          studentName,
+                          className,
+                          schoolName,
+                          teacherName,
+                          fase: selectedFase,
+                        });
+                      }}
+                      className="min-h-[42px] px-3 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span>Rapor PDF</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -726,7 +792,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                       className="min-h-[42px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <FileSpreadsheet className="w-4 h-4" />
-                      <span>Unduh Rapor CSV</span>
+                      <span>Rapor CSV</span>
                     </button>
                     <button
                       type="button"
@@ -744,9 +810,115 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                       className="min-h-[42px] px-3 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>Rapor Siap Cetak</span>
+                      <span>Cetak HTML</span>
                     </button>
                   </div>
+                </div>
+
+                {/* Digital Completion Certificates */}
+                <div className="p-4 rounded-xl bg-slate-950/75 border border-amber-500/35 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-amber-300">
+                      <Award className="w-4 h-4 shrink-0" />
+                      <h3 className="text-sm font-bold text-white font-display">
+                        Sertifikat Penyelesaian Digital (PDF)
+                      </h3>
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400">
+                      {completedSectors.length}/{ZONES.length} Sektor
+                    </span>
+                  </div>
+
+                  {/* Active Fase Certificate */}
+                  <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-cyan-200">
+                        Sertifikat {faseMeta.label} ({faseMeta.jenjang})
+                      </span>
+                      <span className="font-mono font-bold text-amber-300">
+                        {overallFasePercent}%
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!isFaseCompleted}
+                      onClick={() => {
+                        sounds.playVictory();
+                        exportCompletionCertificatePdf({
+                          progress,
+                          studentName,
+                          className,
+                          schoolName,
+                          teacherName,
+                          certificateTitle: `Penuntasan Kurikulum ${faseMeta.label} (${faseMeta.jenjang})`,
+                          achievementSubtitle: `Telah menyelesaikan seluruh misi Alur Tujuan Pembelajaran Koding & Kecerdasan Artifisial ${faseMeta.label} pada platform Odibot Adventure.`,
+                        });
+                      }}
+                      className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>
+                        {isFaseCompleted
+                          ? `Unduh Sertifikat ${faseMeta.label} (PDF)`
+                          : `Selesaikan ${faseRemainingCount} Misi Lagi untuk Membuka`}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Completed Sector Certificates & Master 8-Sector Certificate */}
+                  {(completedSectors.length > 0 || isAllMasterCompleted) && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-semibold text-emerald-300">
+                        Sertifikat Sektor Terbuka ({completedSectors.length}):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {isAllMasterCompleted && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sounds.playVictory();
+                              exportCompletionCertificatePdf({
+                                progress,
+                                studentName,
+                                className,
+                                schoolName,
+                                teacherName,
+                                certificateTitle: `Grand Master 8 Sektor Koding & KA (${TOTAL_LEVELS_COUNT} Misi)`,
+                                achievementSubtitle:
+                                  'Telah menuntaskan seluruh 8 Sektor Kurikulum Koding, Struktur Data, Modularitas, Debugging Forensik, dan Logika KA.',
+                              });
+                            }}
+                            className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 font-bold text-[11px] flex items-center gap-1"
+                          >
+                            <Award className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Master 8 Sektor (PDF)</span>
+                          </button>
+                        )}
+                        {completedSectors.map((zone) => (
+                          <button
+                            key={zone.id}
+                            type="button"
+                            onClick={() => {
+                              sounds.playVictory();
+                              exportCompletionCertificatePdf({
+                                progress,
+                                studentName,
+                                className,
+                                schoolName,
+                                teacherName,
+                                certificateTitle: `Kelulusan ${zone.title}`,
+                                achievementSubtitle: zone.description,
+                              });
+                            }}
+                            className="min-h-[32px] px-2.5 py-1 rounded-lg bg-emerald-950/70 hover:bg-emerald-900 border border-emerald-500/40 text-emerald-200 font-semibold text-[11px] flex items-center gap-1"
+                          >
+                            <Download className="w-3 h-3 text-emerald-400" />
+                            <span>{zone.title.split(':')[0]} (PDF)</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

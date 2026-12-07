@@ -174,8 +174,8 @@ export const ConceptModal: React.FC<ConceptModalProps> = ({ onClose, activeConce
   const currentTopic = topics.find((t) => t.id === selectedTopic) || topics[0];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-5xl max-h-[92dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-5xl max-h-[92dvh] rounded-2xl flex flex-col overflow-hidden text-slate-100">
         {/* Modal Top Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800 bg-slate-950/80 shrink-0 gap-2">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -187,8 +187,8 @@ export const ConceptModal: React.FC<ConceptModalProps> = ({ onClose, activeConce
                 <h2 className="text-sm sm:text-lg font-bold font-display text-white truncate">
                   Pusat Materi Koding &amp; KA
                 </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 font-mono shrink-0">
-                  Dasar
+                <span className="text-[11px] font-bold text-cyan-400 font-mono shrink-0">
+                  · Kurikulum Dasar
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-400 truncate mt-0.5">

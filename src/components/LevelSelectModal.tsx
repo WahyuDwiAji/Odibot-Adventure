@@ -2,20 +2,13 @@ import React, { useMemo, useState } from 'react';
 import { ALL_LEVELS, ZONES } from '../data/levels';
 import { DifficultyLevel, LevelDefinition, UserProgress } from '../types/game';
 import { sounds } from '../utils/audio';
+import { OdibotModeIcon, ZoneEmblemIcon } from './OdibotIcons';
 import {
   X,
   Star,
   CheckCircle,
-  Compass,
-  Repeat,
-  Boxes,
-  GitBranch,
-  Bug,
-  ListOrdered,
   Filter,
   Calendar,
-  Sparkles,
-  GraduationCap,
 } from 'lucide-react';
 import { getQuizForZone } from '../data/quizzes';
 
@@ -118,36 +111,20 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   );
 
   const getZoneIcon = (iconName: string) => {
-    switch (iconName) {
-      case 'Compass':
-        return <Compass className="w-4 h-4" />;
-      case 'Repeat':
-        return <Repeat className="w-4 h-4" />;
-      case 'ListOrdered':
-        return <ListOrdered className="w-4 h-4" />;
-      case 'Boxes':
-        return <Boxes className="w-4 h-4" />;
-      case 'GitBranch':
-        return <GitBranch className="w-4 h-4" />;
-      case 'Bug':
-        return <Bug className="w-4 h-4" />;
-      case 'Sparkles':
-        return <Sparkles className="w-4 h-4" />;
-      default:
-        return <Compass className="w-4 h-4" />;
-    }
+    return <ZoneEmblemIcon iconName={iconName} className="w-4 h-4" />;
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-4xl border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800 bg-slate-950/70 gap-2 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800/90 bg-slate-950/75 gap-2 shrink-0">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-lg font-bold font-display text-white flex flex-wrap items-center gap-2">
               <span className="truncate">Peta {ALL_LEVELS.length} Misi Odibot</span>
-              <span className="text-[11px] font-mono font-normal text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded-full border border-cyan-800/80 shrink-0">
-                {totalCompleted} / {ALL_LEVELS.length} Selesai
+              <span className="text-slate-600 font-normal" aria-hidden="true">·</span>
+              <span className="text-xs font-mono font-semibold text-cyan-300 tabular-nums shrink-0">
+                {totalCompleted}/{ALL_LEVELS.length} Selesai
               </span>
             </h2>
             <p className="text-[11px] sm:text-xs text-slate-400 truncate mt-0.5">
@@ -196,19 +173,15 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                   sounds.playClick();
                   setSelectedZoneId(zone.id);
                 }}
-                className={`flex items-center gap-1.5 sm:gap-2 px-3 py-2 min-h-[38px] text-xs font-semibold rounded-xl whitespace-nowrap transition-all shrink-0 ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 py-2 min-h-[38px] text-xs font-semibold rounded-xl whitespace-nowrap transition-all shrink-0 border cursor-pointer ${
                   isSelected
-                    ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-850'
+                    ? 'bg-slate-800/95 text-white border-cyan-400/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_4px_14px_-4px_rgba(34,211,238,0.28)]'
+                    : 'text-slate-400 border-transparent hover:text-slate-200 hover:bg-slate-800/60 hover:border-slate-700/60'
                 }`}
-                style={{
-                  borderLeftColor: isSelected ? zone.color : undefined,
-                  borderLeftWidth: isSelected ? '3px' : undefined,
-                }}
               >
                 <span style={{ color: zone.color }}>{getZoneIcon(zone.iconName)}</span>
                 <span>{zone.title.split(':')[0]}</span>
-                <span className="text-[10px] font-mono text-slate-400">
+                <span className="text-[10px] font-mono text-slate-400 tabular-nums">
                   ({completedInZone}/{totalInZone})
                 </span>
               </button>
@@ -236,7 +209,7 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                     }}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-[11px] font-bold text-amber-300 transition-colors"
                   >
-                    <GraduationCap className="w-3.5 h-3.5" />
+                    <OdibotModeIcon name="CURRICULUM" className="w-3.5 h-3.5" />
                     <span>Kuis Zona{rec ? ` (${rec.bestPercent}%)` : ''}</span>
                   </button>
                 );
@@ -304,12 +277,12 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                   onSelectLevel(lvl);
                   onClose();
                 }}
-                className={`relative p-4 rounded-xl border text-left transition-all group flex flex-col justify-between min-h-[135px] ${
+                className={`game-panel relative p-4 rounded-xl border text-left transition-all duration-150 group flex flex-col justify-between min-h-[135px] hover:-translate-y-0.5 cursor-pointer ${
                   isCurrent
-                    ? 'bg-cyan-950/40 border-cyan-500 shadow-md shadow-cyan-500/10'
+                    ? 'border-cyan-400/75 shadow-[0_0_24px_-6px_rgba(34,211,238,0.4)]'
                     : isCompleted
-                    ? 'bg-slate-900/90 border-slate-700/80 hover:border-slate-600 hover:bg-slate-850'
-                    : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                    ? 'border-emerald-500/35 hover:border-cyan-400/50'
+                    : 'border-slate-700/75 hover:border-cyan-500/45'
                 }`}
               >
                 <div>
@@ -324,6 +297,19 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
                       >
                         {diffConf.label.toUpperCase()}
                       </span>
+                      {(lvl.gridWidth >= 8 || lvl.gridHeight >= 7) && (
+                        <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded border bg-cyan-950/80 text-cyan-300 border-cyan-700/70">
+                          {lvl.gridWidth}×{lvl.gridHeight}
+                        </span>
+                      )}
+                      {lvl.tiles.some((row) => row.some((t) => t.surprise && !t.surprise.hidden)) && (
+                        <span
+                          className="text-[9px] font-bold px-1.5 py-0.2 rounded border bg-fuchsia-950/80 text-fuchsia-300 border-fuchsia-700/70"
+                          title="Misi ini memiliki event kejutan!"
+                        >
+                          ? Kejutan
+                        </span>
+                      )}
                     </div>
 
                     {/* Star Rating */}

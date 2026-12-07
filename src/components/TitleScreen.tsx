@@ -1,12 +1,18 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { sounds } from '../utils/audio';
 import { OdibotMascot } from './OdibotMascot';
 import { TitleCodingWallpaper } from './TitleCodingWallpaper';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getTitleBackgroundTheme } from '../utils/titleThemes';
+import { UiThemeMode } from '../utils/settings';
 import { RobotSkinId } from '../types/game';
+import { ROBOT_SKINS } from '../data/skins';
+import heroBackdropImg from '../assets/images/odibot_hero_backdrop_1796482648373.jpg';
+import showcaseBayImg from '../assets/images/odibot_showcase_bay_1796482648232.jpg';
 import {
   loadAiLabModal,
+  loadCertificateModal,
+  loadChallengeModal,
   loadConceptModal,
   loadConceptQuizModal,
   loadCurriculumModal,
@@ -22,27 +28,21 @@ import {
   prefetchIdleChunks,
   safePrefetch,
 } from '../utils/preload';
+import { ModeIconBadge, OdibotModeIcon } from './OdibotIcons';
 import {
+  Award,
   Play,
-  Bug,
   Sparkles,
-  Compass,
   Volume2,
   VolumeX,
   ShieldCheck,
-  BookOpen,
-  BookMarked,
-  Palette,
   CheckCircle2,
-  Award,
-  Trophy,
-  GraduationCap,
   Calendar,
-  SlidersHorizontal,
-  Flame,
-  Brain,
-  ClipboardCheck,
-  Radio,
+  Menu,
+  X,
+  Star,
+  ChevronRight,
+  Swords,
 } from 'lucide-react';
 
 interface TitleScreenProps {
@@ -61,6 +61,8 @@ interface TitleScreenProps {
   onOpenGoogleLogin?: () => void;
   onOpenLeaderboard?: () => void;
   onOpenSkinSelector?: () => void;
+  onOpenCertificate?: () => void;
+  onOpenChallenge?: () => void;
   userProfile?: {
     email: string;
     displayName: string;
@@ -78,6 +80,8 @@ interface TitleScreenProps {
   dailyCompletedToday?: boolean;
   dailyStreak?: number;
   uiLanguage?: 'id' | 'en';
+  uiTheme?: UiThemeMode;
+  onToggleUiTheme?: () => void;
 }
 
 export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
@@ -96,6 +100,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   onOpenGoogleLogin,
   onOpenLeaderboard,
   onOpenSkinSelector,
+  onOpenCertificate,
+  onOpenChallenge,
   userProfile,
   currentSkin = 'CYAN',
   isMuted,
@@ -108,11 +114,37 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   dailyCompletedToday = false,
   dailyStreak = 0,
   uiLanguage = 'id',
+  uiTheme = 'neon',
+  onToggleUiTheme,
 }) => {
   const isEn = uiLanguage === 'en';
+  const isNeon = uiTheme === 'neon';
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  const [heroImgOk, setHeroImgOk] = useState(true);
+  const [bayImgOk, setBayImgOk] = useState(true);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     prefetchIdleChunks();
   }, []);
+
+  useEffect(() => {
+    if (!showHeaderMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setShowHeaderMenu(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowHeaderMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [showHeaderMenu]);
 
   const bgTheme = useMemo(
     () =>
@@ -124,83 +156,125 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
     [completedCount, totalStars, unlockedBadgesCount]
   );
 
+  const activeSkinInfo = useMemo(
+    () => ROBOT_SKINS.find((s) => s.id === currentSkin) || ROBOT_SKINS[0],
+    [currentSkin]
+  );
+
+  const completionPct = useMemo(
+    () => Math.min(100, Math.round((completedCount / Math.max(1, totalLevels)) * 100)),
+    [completedCount, totalLevels]
+  );
+
+  const hasProgress = completedCount > 0 && completedCount < totalLevels;
+  const nextLevelNumber = Math.min(totalLevels, completedCount + 1);
+  const primaryStartLabel = isEn
+    ? hasProgress
+      ? `Continue Mission (Lv ${nextLevelNumber})`
+      : 'Start Coding Mission'
+    : hasProgress
+    ? `Lanjutkan Misi (Lv ${nextLevelNumber})`
+    : 'Mulai Misi Koding';
+
   return (
     <div
-      className="relative w-full min-h-[100dvh] md:h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto md:overflow-hidden select-none transition-colors duration-700"
-      style={{ backgroundColor: bgTheme.baseBg }}
+      className="relative w-full min-h-[100dvh] lg:h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto lg:overflow-hidden select-none transition-colors duration-700"
+      style={{ backgroundColor: isNeon ? '#03050C' : bgTheme.baseBg }}
     >
-      {/* Dynamic progression ambient cosmic glows + green Matrix underglow */}
+      {/* Bespoke Studio Key-Art Game Backdrop */}
+      {heroImgOk && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          <img
+            src={heroBackdropImg}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            onError={() => setHeroImgOk(false)}
+            className={`w-full h-full object-cover object-center transition-opacity duration-700 ${
+              isNeon ? 'opacity-35 saturate-110' : 'opacity-25 saturate-90'
+            }`}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background: isNeon
+                ? 'linear-gradient(180deg, rgba(3,5,12,0.88) 0%, rgba(3,5,12,0.58) 46%, rgba(3,5,12,0.92) 100%)'
+                : 'linear-gradient(180deg, rgba(2,6,23,0.9) 0%, rgba(2,6,23,0.65) 48%, rgba(2,6,23,0.94) 100%)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Dynamic progression ambient cosmic glows */}
       <div
         className="absolute inset-0 pointer-events-none transition-all duration-700"
         style={{
-          backgroundImage: `radial-gradient(ellipse 80% 60% at 50% -10%, ${bgTheme.topGlowColor}, transparent)`,
-        }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none transition-all duration-700"
-        style={{
-          backgroundImage: `radial-gradient(ellipse 75% 55% at 50% 105%, rgba(16, 185, 129, 0.16), ${bgTheme.bottomGlowColor} 55%, transparent)`,
+          backgroundImage: isNeon
+            ? `radial-gradient(ellipse 84% 55% at 50% -10%, rgba(34, 211, 238, 0.28), transparent), radial-gradient(ellipse 52% 48% at 12% 30%, rgba(192, 132, 252, 0.16), transparent), radial-gradient(ellipse 46% 42% at 88% 28%, rgba(16, 185, 129, 0.16), transparent)`
+            : `radial-gradient(ellipse 80% 60% at 50% -10%, ${bgTheme.topGlowColor}, transparent)`,
         }}
       />
 
-      {/* Decorative stars */}
-      <div className="absolute inset-0 opacity-35 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:32px_32px] pointer-events-none" />
+      {isNeon && (
+        <div className="absolute inset-x-0 bottom-0 h-[44%] odibot-neon-horizon-wrap pointer-events-none opacity-80">
+          <div className="odibot-neon-horizon" />
+          <div className="absolute inset-x-0 top-0 h-[2px] odibot-neon-horizon-line opacity-70" />
+        </div>
+      )}
 
-      {/* Animated Matrix green rain & progression coding wallpaper */}
-      <TitleCodingWallpaper theme={bgTheme} />
+      {/* Subtle Animated Coding Rain Overlay */}
+      <div className="absolute inset-0 pointer-events-none opacity-65">
+        <TitleCodingWallpaper theme={bgTheme} uiTheme={uiTheme} />
+      </div>
 
-      {/* Soft central readability scrim so hero text & buttons stay razor sharp */}
+      {/* Balanced Contrast Readability Scrim */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
-          backgroundImage:
-            'radial-gradient(ellipse 58% 48% at 50% 48%, rgba(2, 6, 23, 0.56) 0%, rgba(2, 6, 23, 0.2) 65%, transparent 100%)',
+          backgroundImage: isNeon
+            ? 'radial-gradient(ellipse 75% 60% at 38% 45%, rgba(3, 5, 12, 0.72) 0%, rgba(3, 5, 12, 0.34) 68%, transparent 100%)'
+            : 'radial-gradient(ellipse 75% 60% at 38% 45%, rgba(2, 6, 23, 0.65) 0%, rgba(2, 6, 23, 0.28) 68%, transparent 100%)',
         }}
       />
 
-      {/* Top Bar Status & Audio Toggle */}
-      <header className="relative z-10 flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4 border-b border-emerald-500/20 bg-slate-950/55 backdrop-blur-[2px] shrink-0">
+      {/* Streamlined Top Studio Bar */}
+      <header
+        className={`relative z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sm:py-3 border-b shrink-0 transition-colors ${
+          isNeon
+            ? 'border-cyan-400/25 bg-[#040712]/82 backdrop-blur-md shadow-[0_4px_24px_rgba(6,182,212,0.08)]'
+            : 'border-slate-800/80 bg-slate-950/75 backdrop-blur-md'
+        }`}
+      >
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             data-no-click-sound="true"
             onClick={() => sounds.playRobotGreet()}
             title="Klik untuk mendengar suara robot Odibot!"
-            className="shrink-0 rounded-2xl active:scale-95 transition-transform cursor-pointer focus:outline-none focus:ring-2 focus:ring-cyan-400/70"
+            className="shrink-0 rounded-2xl active:scale-95 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
           >
             <OdibotMascot size="sm" skinId={currentSkin} />
           </button>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base font-bold tracking-tight text-white font-display truncate">
+            <div className="text-sm sm:text-base font-extrabold tracking-tight text-white font-display truncate">
               Odibot Adventure
-            </h1>
-            <p className="text-[11px] text-slate-400 truncate">
-              Dasar Koding dan Kecerdasan Artifisial (KA) <span aria-hidden="true">·</span> <span className="font-mono text-cyan-400">{completedCount}/{totalLevels}</span> Misi <span className="hidden md:inline" aria-hidden="true">·</span> <span className="hidden md:inline text-slate-300">Tema {bgTheme.name}</span>
-            </p>
+            </div>
+            <div className="text-[11px] text-slate-400 truncate">
+              Dasar Koding &amp; KA <span aria-hidden="true">·</span>{' '}
+              <span className="font-mono tabular-nums text-cyan-400">
+                {completedCount}/{totalLevels}
+              </span>{' '}
+              Misi <span className="hidden md:inline" aria-hidden="true">·</span>{' '}
+              <span className="hidden md:inline text-slate-300">Sektor {bgTheme.name}</span>
+            </div>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <PWAInstallButton compact />
+          <div className="hidden sm:block">
+            <PWAInstallButton compact />
+          </div>
 
-          {/* CP & ATP Kurikulum Merdeka Button */}
-          {onOpenCurriculum && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenCurriculum();
-              }}
-              onMouseEnter={() => safePrefetch(loadCurriculumModal)}
-              onTouchStart={() => safePrefetch(loadCurriculumModal)}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/45 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              title="CP & ATP Koding (Kurikulum Merdeka) & Mode Guru"
-            >
-              <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="hidden lg:inline">{isEn ? 'Curriculum' : 'CP & ATP'}</span>
-            </button>
-          )}
-
-          {/* Profil, Lencana Prestasi & Google Cloud Button */}
           {onOpenGoogleLogin && (
             <button
               onClick={() => {
@@ -209,30 +283,29 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => safePrefetch(loadGoogleCloudSyncModal)}
               onTouchStart={() => safePrefetch(loadGoogleCloudSyncModal)}
-              className={`flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`game-btn-secondary flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 userProfile
                   ? 'bg-slate-900/90 border-emerald-500/50 text-emerald-300 hover:border-emerald-400'
-                  : 'bg-slate-900 hover:bg-slate-800 text-amber-200 border-amber-500/45 shadow-sm'
+                  : 'bg-slate-900/95 hover:bg-slate-800 text-amber-200 border-amber-500/45'
               }`}
-              title="Profil Pengguna, Lencana Prestasi & Sinkronisasi Google"
+              title="Profil Siswa, Lencana Prestasi & Sinkronisasi Google"
             >
               {userProfile ? (
                 <>
                   <div className="w-5 h-5 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 text-[10px] font-bold">
                     {userProfile.displayName ? userProfile.displayName.charAt(0) : 'G'}
                   </div>
-                  <span className="max-w-[90px] truncate hidden xl:inline">{userProfile.displayName}</span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold">
-                    <Award className="w-3 h-3" />
+                  <span className="max-w-[90px] truncate hidden lg:inline">{userProfile.displayName}</span>
+                  <span className="font-mono text-[11px] text-amber-300 tabular-nums">
                     {unlockedBadgesCount}/{totalBadgesCount}
                   </span>
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 hidden sm:inline" />
                 </>
               ) : (
                 <>
-                  <Award className="w-4 h-4 text-amber-400 shrink-0" />
-                  <span className="hidden xl:inline">{isEn ? 'Profile' : 'Profil'}</span>
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono font-bold">
+                  <OdibotModeIcon name="MEDAL" className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span className="hidden md:inline">{isEn ? 'Profile' : 'Profil'}</span>
+                  <span className="font-mono text-[11px] text-amber-300 tabular-nums">
                     {unlockedBadgesCount}/{totalBadgesCount}
                   </span>
                 </>
@@ -240,7 +313,6 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </button>
           )}
 
-          {/* Papan Peringkat (Leaderboard) Button */}
           {onOpenLeaderboard && (
             <button
               onClick={() => {
@@ -249,61 +321,30 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               }}
               onMouseEnter={() => safePrefetch(loadLeaderboardModal)}
               onTouchStart={() => safePrefetch(loadLeaderboardModal)}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-amber-500/45 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
-              title="Papan Peringkat Odibot (Firebase)"
+              className="game-btn-secondary flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900/95 hover:bg-slate-800 border border-amber-500/45 rounded-xl text-xs font-semibold text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap shrink-0"
+              title="Papan Peringkat Odibot"
             >
-              <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+              <OdibotModeIcon name="TROPHY" className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="hidden lg:inline">{isEn ? 'Ranking' : 'Peringkat'}</span>
             </button>
           )}
 
-          {/* Panduan Bermain Button */}
-          {onOpenGuide && (
+          {onToggleUiTheme && (
             <button
+              type="button"
               onClick={() => {
                 sounds.playClick();
-                onOpenGuide();
+                onToggleUiTheme();
               }}
-              onMouseEnter={() => safePrefetch(loadGuideModal)}
-              onTouchStart={() => safePrefetch(loadGuideModal)}
-              className="hidden sm:flex items-center justify-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-cyan-500/40 rounded-xl text-xs font-semibold text-cyan-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              title="Panduan Menggunakan Odibot"
+              className={`game-btn-secondary min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+                isNeon
+                  ? 'bg-[#071126] hover:bg-[#0B1936] border-cyan-400/65 text-cyan-200 shadow-[0_0_16px_rgba(34,211,238,0.22)]'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
+              }`}
+              title={isNeon ? 'Aktif: Tema Neon Modern (Klik untuk Space Klasik)' : 'Aktif: Space Klasik (Klik untuk Neon Modern)'}
             >
-              <BookMarked className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span className="hidden lg:inline">{isEn ? 'Guide' : 'Panduan'}</span>
-            </button>
-          )}
-
-          {/* Skin / Kostum Selector Button */}
-          {onOpenSkinSelector && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenSkinSelector();
-              }}
-              onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
-              onTouchStart={() => safePrefetch(loadSkinSelectorModal)}
-              className="flex items-center justify-center gap-1.5 min-h-[40px] min-w-[40px] px-2.5 sm:px-3 py-1.5 bg-slate-900 hover:bg-slate-800 border border-purple-500/40 rounded-xl text-xs font-semibold text-purple-200 hover:text-white transition-colors whitespace-nowrap shrink-0"
-              title="Bengkel Kostum Robot Odibot"
-            >
-              <Palette className="w-4 h-4 text-pink-400 shrink-0" />
-              <span className="hidden lg:inline">{isEn ? 'Costume' : 'Kostum'}</span>
-            </button>
-          )}
-
-          {/* Audio & Accessibility Settings */}
-          {onOpenSettings && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenSettings();
-              }}
-              onMouseEnter={() => safePrefetch(loadSettingsModal)}
-              onTouchStart={() => safePrefetch(loadSettingsModal)}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
-              title={isEn ? 'Audio & Accessibility Settings' : 'Pengaturan Audio, BGM & Aksesibilitas'}
-            >
-              <SlidersHorizontal className="w-4 h-4 text-cyan-400" />
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${isNeon ? 'text-cyan-300' : 'text-slate-400'}`} />
+              <span className="hidden md:inline">{isNeon ? 'Neon' : 'Klasik'}</span>
             </button>
           )}
 
@@ -312,194 +353,421 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               sounds.playClick();
               onToggleMute();
             }}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white transition-colors shrink-0"
+            className={`game-btn-secondary min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border text-slate-300 hover:text-white transition-colors shrink-0 ${
+              isNeon
+                ? 'bg-[#071022] hover:bg-[#0D1A36] border-cyan-400/35'
+                : 'bg-slate-900 hover:bg-slate-800 border-slate-800'
+            }`}
             title={isMuted ? 'Nyalakan Suara' : 'Matikan Suara'}
           >
             {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
           </button>
+
+          <div ref={menuContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setShowHeaderMenu((prev) => !prev);
+              }}
+              aria-expanded={showHeaderMenu}
+              className={`game-btn-secondary min-h-[40px] px-2.5 sm:px-3 flex items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                showHeaderMenu
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                  : isNeon
+                  ? 'bg-[#071022] hover:bg-[#0D1A36] border-cyan-400/40 text-cyan-100'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-200'
+              }`}
+              title="Panduan, Kostum, Pengaturan & Mode Guru"
+            >
+              {showHeaderMenu ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              <span className="hidden sm:inline">{isEn ? 'Menu' : 'Menu'}</span>
+            </button>
+
+            {showHeaderMenu && (
+              <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-slate-900/95 border border-slate-700 shadow-2xl p-1.5 space-y-1 z-50 backdrop-blur-md">
+                {onOpenGuide && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenGuide();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadGuideModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-cyan-200 transition-colors text-left group"
+                  >
+                    <ModeIconBadge tone="cyan" isNeon={isNeon} size="sm">
+                      <OdibotModeIcon name="GUIDE" className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Guide & Feature PDF' : 'Panduan & Unduh PDF Fitur'}</span>
+                  </button>
+                )}
+
+                {onOpenSkinSelector && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenSkinSelector();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-purple-200 transition-colors text-left group"
+                  >
+                    <ModeIconBadge tone="pink" isNeon={isNeon} size="sm">
+                      <OdibotModeIcon name="PALETTE" className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Odibot Costumes' : 'Bengkel Kostum Odibot'}</span>
+                  </button>
+                )}
+
+                {onOpenCertificate && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenCertificate();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadCertificateModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-amber-200 transition-colors text-left group"
+                  >
+                    <ModeIconBadge tone="amber" isNeon={isNeon} size="sm">
+                      <Award className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Certificate & Report' : 'Sertifikat & Rapor Belajar'}</span>
+                  </button>
+                )}
+
+                {onOpenChallenge && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenChallenge();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadChallengeModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-cyan-200 transition-colors text-left group"
+                  >
+                    <ModeIconBadge tone="cyan" isNeon={isNeon} size="sm">
+                      <Swords className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Friend Code Duel' : 'Duel Kode Teman'}</span>
+                  </button>
+                )}
+
+                {onOpenSettings && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenSettings();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadSettingsModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-slate-200 transition-colors text-left group"
+                  >
+                    <ModeIconBadge tone="blue" isNeon={isNeon} size="sm">
+                      <OdibotModeIcon name="SETTINGS" className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Audio & Accessibility' : 'Pengaturan & Aksesibilitas'}</span>
+                  </button>
+                )}
+
+                {onOpenCurriculum && (
+                  <button
+                    onClick={() => {
+                      sounds.playClick();
+                      setShowHeaderMenu(false);
+                      onOpenCurriculum();
+                    }}
+                    onMouseEnter={() => safePrefetch(loadCurriculumModal)}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 min-h-[42px] rounded-xl text-xs font-semibold hover:bg-slate-800 text-emerald-300 transition-colors text-left border-t border-slate-800 pt-2.5 group"
+                  >
+                    <ModeIconBadge tone="emerald" isNeon={isNeon} size="sm">
+                      <OdibotModeIcon name="CURRICULUM" className="w-4 h-4" />
+                    </ModeIconBadge>
+                    <span>{isEn ? 'Curriculum & Teacher Mode' : 'CP & ATP + Mode Guru'}</span>
+                  </button>
+                )}
+
+                <div className="sm:hidden pt-1 border-t border-slate-800 px-1">
+                  <PWAInstallButton compact />
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Hero Centerpiece with Mascot & Title Lockup */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center w-full max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-6 text-center">
-        {/* Mascot Avatar Card (single responsive mount) */}
-        <div
-          className="relative mb-3 cursor-pointer group"
-          onClick={onOpenSkinSelector}
-          onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
-          title="Klik untuk ganti kostum Odibot"
-        >
-          <OdibotMascot
-            size="hero"
-            skinId={currentSkin}
-            mood="happy"
-            className="group-hover:scale-105 transition-transform duration-300"
-            showBadge
-          />
-          <button
-            type="button"
-            data-no-click-sound="true"
-            onClick={(e) => {
-              e.stopPropagation();
-              sounds.playRobotGreet();
-            }}
-            title="Dengar suara robot Odibot!"
-            className="absolute -top-2 -right-2 w-8 h-8 rounded-full bg-slate-900 border border-cyan-400/80 text-cyan-300 hover:text-amber-300 hover:border-amber-400 flex items-center justify-center shadow-lg active:scale-90 transition-all z-10"
-          >
-            <Volume2 className="w-4 h-4" />
-          </button>
-        </div>
+      {/* Main Studio Hero & Interactive Mode Deck */}
+      <main className="relative z-10 flex-1 flex flex-col justify-center w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 gap-4 lg:gap-5 min-h-0">
+        {/* 2-Column Balanced Studio Hero Stage */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-7 items-stretch">
+          {/* Left Hero Column: Title Lockup, Campaign Save Slot & Primary CTAs */}
+          <div className="lg:col-span-7 flex flex-col justify-center text-center lg:text-left space-y-3.5">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-cyan-300/90 tracking-wide flex items-center justify-center lg:justify-start gap-2">
+                <span>{isEn ? 'Interactive Coding & AI Academy' : 'Akademi Koding & Kecerdasan Artifisial'}</span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span className="text-emerald-300 font-semibold">{totalLevels} Misi Bertingkat</span>
+              </div>
 
-        {/* Bespoke Inline SVG Title Lockup */}
-        <div className="mb-3 sm:mb-4 w-full">
-          <svg className="w-full max-w-sm sm:max-w-xl h-12 sm:h-20 mx-auto" viewBox="0 0 540 70">
-            <defs>
-              <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#22D3EE" />
-                <stop offset="50%" stopColor="#38BDF8" />
-                <stop offset="100%" stopColor="#F59E0B" />
-              </linearGradient>
-            </defs>
-            <text
-              x="270"
-              y="48"
-              textAnchor="middle"
-              className="font-display font-black tracking-wider text-4xl sm:text-5xl"
-              fill="url(#titleGrad)"
-            >
-              ODIBOT ADVENTURE
-            </text>
-          </svg>
-          <p className="text-xs sm:text-base text-slate-300 max-w-xl mx-auto mt-1 leading-relaxed px-2">
-            {isEn ? (
-              <>
-                Conquer {totalLevels} coding missions from{' '}
-                <span className="text-emerald-400 font-semibold">Easy</span> to{' '}
-                <span className="text-purple-400 font-semibold">Master</span> on mobile or desktop.
-              </>
-            ) : (
-              <>
-                Taklukkan {totalLevels} misi koding bertingkat dari{' '}
-                <span className="text-emerald-400 font-semibold">Mudah</span> hingga{' '}
-                <span className="text-purple-400 font-semibold">Master</span> langsung dari HP maupun komputer.
-              </>
-            )}
-          </p>
-        </div>
+              <h1 className="font-display font-black tracking-tight leading-[1.06] text-balance text-3xl sm:text-5xl xl:text-[3.35rem]">
+                <span
+                  className={`bg-clip-text text-transparent ${
+                    isNeon
+                      ? 'bg-gradient-to-r from-cyan-300 via-emerald-300 to-fuchsia-400 drop-shadow-[0_0_24px_rgba(34,211,238,0.42)]'
+                      : 'bg-gradient-to-r from-cyan-300 via-sky-300 to-amber-300'
+                  }`}
+                >
+                  ODIBOT ADVENTURE
+                </span>
+              </h1>
 
-        {/* Primary Start CTA Buttons */}
-        <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 w-full max-w-2xl justify-center mt-2">
-          <button
-            onClick={() => {
-              sounds.playClick();
-              onStartGame();
-            }}
-            onMouseEnter={() => safePrefetch(loadGameSession)}
-            onTouchStart={() => safePrefetch(loadGameSession)}
-            className="w-full sm:w-auto min-h-[48px] px-7 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold font-display text-base rounded-xl shadow-lg shadow-cyan-500/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <Play className="w-5 h-5 fill-current shrink-0" />
-            <span>{isEn ? 'Start Coding Mission' : 'Mulai Misi Koding'}</span>
-          </button>
+              <p className="text-xs sm:text-sm xl:text-base text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+                {isEn ? (
+                  <>
+                    Master sequencing, loops, functions, logic gates, and debugging from{' '}
+                    <span className="text-emerald-300 font-semibold">Easy</span> to{' '}
+                    <span className="text-purple-300 font-semibold">Master</span> on desktop or mobile.
+                  </>
+                ) : (
+                  <>
+                    Taklukkan {totalLevels} misi algoritma dari{' '}
+                    <span className="text-emerald-300 font-semibold">Mudah</span> hingga{' '}
+                    <span className="text-purple-300 font-semibold">Master</span> — susun balok kode atau tulis Python langsung.
+                  </>
+                )}
+              </p>
+            </div>
 
-          <button
-            onClick={() => {
-              sounds.playClick();
-              onOpenLevelSelect();
-            }}
-            onMouseEnter={() => {
-              safePrefetch(loadGameSession);
-              safePrefetch(loadLevelSelectModal);
-            }}
-            onTouchStart={() => {
-              safePrefetch(loadGameSession);
-              safePrefetch(loadLevelSelectModal);
-            }}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80 rounded-xl font-medium text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <Compass className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>{isEn ? `Select ${totalLevels} Missions` : `Pilih Dari ${totalLevels} Misi`}</span>
-          </button>
-
-          {onOpenDailyChallenge && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenDailyChallenge();
-              }}
-              onMouseEnter={() => safePrefetch(loadGameSession)}
-              onTouchStart={() => safePrefetch(loadGameSession)}
-              className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 border ${
-                dailyCompletedToday
-                  ? 'bg-emerald-950/70 hover:bg-emerald-900/80 text-emerald-200 border-emerald-500/50'
-                  : 'bg-amber-950/70 hover:bg-amber-900/80 text-amber-200 border-amber-500/50'
+            {/* Campaign Save-Slot Telemetry Strip */}
+            <div
+              className={`rounded-2xl border p-3 sm:p-3.5 backdrop-blur-md transition-colors ${
+                isNeon
+                  ? 'game-panel-neon border-cyan-500/35'
+                  : 'game-panel border-slate-800/90'
               }`}
-              title="Tantangan harian acak deterministik yang selalu bisa diselesaikan"
             >
-              {dailyStreak > 0 ? (
-                <Flame className="w-4 h-4 text-amber-400 shrink-0" />
-              ) : (
-                <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+                <div className="flex items-center gap-3 sm:gap-5 tabular-nums flex-wrap">
+                  <div>
+                    <span className="text-slate-400">Progres Misi: </span>
+                    <span className="font-mono font-bold text-white">
+                      {completedCount}/{totalLevels}
+                    </span>
+                  </div>
+                  <span className="text-slate-700" aria-hidden="true">·</span>
+                  <div className="flex items-center gap-1">
+                    <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                    <span className="font-mono font-bold text-amber-300">{totalStars}</span>
+                    <span className="text-slate-400">Bintang</span>
+                  </div>
+                  <span className="text-slate-700 hidden sm:inline" aria-hidden="true">·</span>
+                  <div className="hidden sm:block">
+                    <span className="text-slate-400">Lencana: </span>
+                    <span className="font-mono font-bold text-emerald-300">
+                      {unlockedBadgesCount}/{totalBadgesCount}
+                    </span>
+                  </div>
+                </div>
+                <span className="font-mono text-[11px] font-bold text-cyan-300 tabular-nums">
+                  {completionPct}%
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-700 ${
+                    isNeon
+                      ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-300 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
+                      : 'bg-gradient-to-r from-cyan-500 to-blue-500'
+                  }`}
+                  style={{ width: `${Math.max(4, completionPct)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Primary 3-Action Path */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 justify-center lg:justify-start">
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onStartGame();
+                }}
+                onMouseEnter={() => safePrefetch(loadGameSession)}
+                onTouchStart={() => safePrefetch(loadGameSession)}
+                className={`game-btn-primary w-full sm:w-auto min-h-[48px] px-7 py-3 text-slate-950 font-extrabold font-display text-sm sm:text-base rounded-xl hover:-translate-y-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                  isNeon
+                    ? 'bg-gradient-to-r from-cyan-300 via-emerald-300 to-cyan-400 hover:from-cyan-200 hover:to-emerald-200'
+                    : 'bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300'
+                }`}
+              >
+                <Play className="w-5 h-5 fill-current shrink-0" />
+                <span>{primaryStartLabel}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  sounds.playClick();
+                  onOpenLevelSelect();
+                }}
+                onMouseEnter={() => {
+                  safePrefetch(loadGameSession);
+                  safePrefetch(loadLevelSelectModal);
+                }}
+                onTouchStart={() => {
+                  safePrefetch(loadGameSession);
+                  safePrefetch(loadLevelSelectModal);
+                }}
+                className={`game-btn-secondary w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm hover:-translate-y-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 border cursor-pointer ${
+                  isNeon
+                    ? 'bg-[#071024]/95 hover:bg-[#0D1A38] text-cyan-100 border-cyan-400/55 hover:border-cyan-300'
+                    : 'bg-slate-900/95 hover:bg-slate-800 text-slate-100 border-slate-700'
+                }`}
+              >
+                <OdibotModeIcon name="MISSIONS" className="w-4 h-4 text-cyan-300 shrink-0" />
+                <span>{isEn ? `Select Missions (${totalLevels})` : `Pilih Misi (${totalLevels})`}</span>
+              </button>
+
+              {onOpenDailyChallenge && (
+                <button
+                  onClick={() => {
+                    sounds.playClick();
+                    onOpenDailyChallenge();
+                  }}
+                  onMouseEnter={() => safePrefetch(loadGameSession)}
+                  onTouchStart={() => safePrefetch(loadGameSession)}
+                  className={`game-btn-secondary w-full sm:w-auto min-h-[46px] px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm hover:-translate-y-0.5 active:translate-y-0.5 transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0 border cursor-pointer ${
+                    dailyCompletedToday
+                      ? 'bg-[#061C16]/95 hover:bg-[#092920] text-emerald-200 border-emerald-400/60'
+                      : 'bg-[#1A1105]/95 hover:bg-[#271907] text-amber-200 border-amber-400/60'
+                  }`}
+                  title="Tantangan harian acak yang selalu bisa diselesaikan"
+                >
+                  {dailyStreak > 0 ? (
+                    <OdibotModeIcon name="DAILY" className="w-4 h-4 text-amber-300 shrink-0" />
+                  ) : (
+                    <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+                  )}
+                  <span>
+                    {isEn ? 'Daily Challenge' : 'Tantangan Harian'}
+                    {dailyCompletedToday ? ' ✓' : ''}
+                    {dailyStreak > 0 ? ` (${dailyStreak}h)` : ''}
+                  </span>
+                </button>
               )}
-              <span>
-                {isEn ? 'Daily Challenge' : 'Tantangan Harian'}
-                {dailyCompletedToday ? ' ✓' : ''}
-                {dailyStreak > 0 ? ` (${dailyStreak}d)` : ''}
-              </span>
-            </button>
-          )}
+            </div>
+          </div>
 
-          {onOpenAiLab && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenAiLab();
+          {/* Right Hero Column: Interactive Hangar Pedestal Stage */}
+          <div className="lg:col-span-5 flex">
+            <div
+              onClick={onOpenSkinSelector}
+              onMouseEnter={() => safePrefetch(loadSkinSelectorModal)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpenSkinSelector?.();
+                }
               }}
-              onMouseEnter={() => safePrefetch(loadAiLabModal)}
-              onTouchStart={() => safePrefetch(loadAiLabModal)}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-fuchsia-950/75 hover:bg-fuchsia-900/85 text-fuchsia-200 border border-fuchsia-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-              title="Eksplorasi Pathfinder BFS vs A* dan Pelatih Decision Tree KA"
+              title="Klik untuk membuka Bengkel Kostum Odibot"
+              className={`game-stage-frame relative w-full rounded-2xl border overflow-hidden flex flex-col justify-between min-h-[210px] sm:min-h-[250px] lg:min-h-[268px] p-3.5 sm:p-4 cursor-pointer group transition-all duration-300 ${
+                isNeon
+                  ? 'border-cyan-400/45 bg-[#040916] shadow-[0_16px_42px_-12px_rgba(34,211,238,0.34)] hover:border-cyan-300/80'
+                  : 'border-slate-700/80 bg-slate-950 shadow-2xl hover:border-cyan-500/60'
+              }`}
             >
-              <Brain className="w-4 h-4 text-fuchsia-400 shrink-0" />
-              <span>{isEn ? 'AI Mini-Lab' : 'Lab Mini KA'}</span>
-            </button>
-          )}
+              {/* Hangar Pedestal Key Art Backdrop */}
+              {bayImgOk ? (
+                <img
+                  src={showcaseBayImg}
+                  alt="Panggung Hanggar Odibot"
+                  referrerPolicy="no-referrer"
+                  onError={() => setBayImgOk(false)}
+                  className="absolute inset-0 w-full h-full object-cover object-bottom opacity-80 group-hover:scale-[1.03] transition-transform duration-500"
+                />
+              ) : (
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 68%, rgba(34,211,238,0.22), rgba(16,185,129,0.08) 45%, rgba(4,9,22,0.96) 80%)',
+                  }}
+                />
+              )}
 
-          {onOpenQuiz && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenQuiz();
-              }}
-              onMouseEnter={() => safePrefetch(loadConceptQuizModal)}
-              onTouchStart={() => safePrefetch(loadConceptQuizModal)}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-teal-950/75 hover:bg-teal-900/85 text-teal-200 border border-teal-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-              title="Uji Pemahaman Konsep per Sektor"
-            >
-              <ClipboardCheck className="w-4 h-4 text-teal-400 shrink-0" />
-              <span>{isEn ? 'Concept Quiz' : 'Kuis Konsep'}</span>
-            </button>
-          )}
+              {/* Contrast Scrim for Crisp Foreground Telemetry */}
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(3,6,16,0.78) 0%, rgba(3,6,16,0.18) 45%, rgba(3,6,16,0.86) 100%)',
+                }}
+              />
 
-          {onOpenLiveQuiz && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenLiveQuiz();
-              }}
-              onMouseEnter={() => safePrefetch(loadLiveQuizModal)}
-              onTouchStart={() => safePrefetch(loadLiveQuizModal)}
-              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 bg-rose-950/75 hover:bg-rose-900/85 text-rose-200 border border-rose-500/45 rounded-xl font-semibold text-sm active:scale-[0.98] transition-all flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
-              title="Arena Kuis Live Serentak dengan PIN"
-            >
-              <Radio className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>{isEn ? 'Live Quiz Arena' : 'Kuis Live'}</span>
-            </button>
-          )}
+              {/* Top Hangar Info Bar */}
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <div className="text-left min-w-0">
+                  <div className="text-[11px] font-medium text-cyan-300 truncate">
+                    {isEn ? 'Active Robot Unit' : 'Unit Robot Aktif'}
+                  </div>
+                  <div className="text-sm font-bold text-white font-display truncate">
+                    {activeSkinInfo.name}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-no-click-sound="true"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    sounds.playRobotGreet();
+                  }}
+                  title="Dengar suara sapaan robot Odibot!"
+                  className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center active:scale-90 transition-all border backdrop-blur-sm ${
+                    isNeon
+                      ? 'bg-[#071329]/90 border-cyan-400/60 text-cyan-200 hover:border-emerald-300 shadow-[0_0_12px_rgba(34,211,238,0.3)]'
+                      : 'bg-slate-900/90 border-slate-700 text-cyan-300 hover:border-cyan-400'
+                  }`}
+                >
+                  <Volume2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Center Mascot Standing Above Pedestal Ring */}
+              <div className="relative z-10 flex-1 flex items-center justify-center py-2">
+                <div
+                  className="absolute w-36 h-12 bottom-3 rounded-full pointer-events-none animate-showcase-ring"
+                  style={{
+                    background: `radial-gradient(ellipse at center, ${activeSkinInfo.glowColor} 0%, transparent 72%)`,
+                  }}
+                />
+                <OdibotMascot
+                  size="hero"
+                  skinId={currentSkin}
+                  mood="happy"
+                  className="group-hover:scale-105 transition-transform duration-300 relative z-10 drop-shadow-[0_14px_18px_rgba(0,0,0,0.6)]"
+                  showBadge
+                />
+              </div>
+
+              {/* Bottom Costume Trigger Strip */}
+              <div className="relative z-10 flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
+                <span className="text-slate-300 truncate">
+                  {activeSkinInfo.theme}
+                </span>
+                {onOpenSkinSelector && (
+                  <span className="inline-flex items-center gap-1 font-bold text-cyan-300 group-hover:text-emerald-300 transition-colors whitespace-nowrap shrink-0">
+                    <span>{isEn ? 'Customize' : 'Ganti Kostum'}</span>
+                    <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Secondary Educational Modes */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 w-full max-w-4xl mt-4 sm:mt-5">
+        {/* Studio 3x2 Mode & Learning Deck */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3 w-full">
           <button
             onClick={() => {
               sounds.playClick();
@@ -507,17 +775,21 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             }}
             onMouseEnter={() => safePrefetch(loadConceptModal)}
             onTouchStart={() => safePrefetch(loadConceptModal)}
-            className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-cyan-900/40 hover:border-cyan-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
+            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              isNeon
+                ? 'game-panel-neon border-cyan-400/45 hover:border-cyan-300'
+                : 'game-panel border-slate-800 hover:border-cyan-500/55'
+            }`}
           >
-            <div className="w-10 h-10 rounded-lg bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-              <BookOpen className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white group-hover:text-cyan-300 transition-colors">
+            <ModeIconBadge tone="cyan" isNeon={isNeon}>
+              <OdibotModeIcon name="CONCEPT" className="w-5 h-5" />
+            </ModeIconBadge>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-cyan-300 transition-colors truncate">
                 {isEn ? 'Coding Concepts' : 'Materi Konsep Koding'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
-                Variabel, Loop, List, &amp; Prosedur
+                Variabel, Loop, List, &amp; Fungsi
               </div>
             </div>
           </button>
@@ -529,13 +801,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             }}
             onMouseEnter={() => safePrefetch(loadGameSession)}
             onTouchStart={() => safePrefetch(loadGameSession)}
-            className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-rose-900/40 hover:border-rose-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
+            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              isNeon
+                ? 'game-panel-neon border-rose-400/45 hover:border-rose-300'
+                : 'game-panel border-slate-800 hover:border-rose-500/55'
+            }`}
           >
-            <div className="w-10 h-10 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
-              <Bug className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white group-hover:text-rose-300 transition-colors">
+            <ModeIconBadge tone="rose" isNeon={isNeon}>
+              <OdibotModeIcon name="DEBUG" className="w-5 h-5" />
+            </ModeIconBadge>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-rose-300 transition-colors truncate">
                 {isEn ? 'Bug Detective (10 Lv)' : 'Detektif Bug (10 Level)'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
@@ -543,6 +819,90 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               </div>
             </div>
           </button>
+
+          {onOpenQuiz && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenQuiz();
+              }}
+              onMouseEnter={() => safePrefetch(loadConceptQuizModal)}
+              onTouchStart={() => safePrefetch(loadConceptQuizModal)}
+              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+                isNeon
+                  ? 'game-panel-neon border-teal-400/45 hover:border-teal-300'
+                  : 'game-panel border-slate-800 hover:border-teal-500/55'
+              }`}
+            >
+              <ModeIconBadge tone="teal" isNeon={isNeon}>
+                <OdibotModeIcon name="QUIZ" className="w-5 h-5" />
+              </ModeIconBadge>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-teal-300 transition-colors truncate">
+                  {isEn ? 'Concept Quiz' : 'Kuis Konsep'}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {isEn ? 'Test knowledge per sector' : 'Latihan soal tiap sektor'}
+                </div>
+              </div>
+            </button>
+          )}
+
+          {onOpenLiveQuiz && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenLiveQuiz();
+              }}
+              onMouseEnter={() => safePrefetch(loadLiveQuizModal)}
+              onTouchStart={() => safePrefetch(loadLiveQuizModal)}
+              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+                isNeon
+                  ? 'game-panel-neon border-pink-400/45 hover:border-pink-300'
+                  : 'game-panel border-slate-800 hover:border-pink-500/55'
+              }`}
+            >
+              <ModeIconBadge tone="pink" isNeon={isNeon}>
+                <OdibotModeIcon name="LIVE_QUIZ" className="w-5 h-5" />
+              </ModeIconBadge>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-pink-300 transition-colors truncate">
+                  {isEn ? 'Live Quiz Arena' : 'Arena Kuis Live'}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {isEn ? 'Real-time classroom quiz PIN' : 'Gabung kuis serentak pakai PIN'}
+                </div>
+              </div>
+            </button>
+          )}
+
+          {onOpenAiLab && (
+            <button
+              onClick={() => {
+                sounds.playClick();
+                onOpenAiLab();
+              }}
+              onMouseEnter={() => safePrefetch(loadAiLabModal)}
+              onTouchStart={() => safePrefetch(loadAiLabModal)}
+              className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+                isNeon
+                  ? 'game-panel-neon border-fuchsia-400/45 hover:border-fuchsia-300'
+                  : 'game-panel border-slate-800 hover:border-fuchsia-500/55'
+              }`}
+            >
+              <ModeIconBadge tone="fuchsia" isNeon={isNeon}>
+                <OdibotModeIcon name="AI_LAB" className="w-5 h-5" />
+              </ModeIconBadge>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-fuchsia-300 transition-colors truncate">
+                  {isEn ? 'AI Mini-Lab' : 'Lab Mini KA'}
+                </div>
+                <div className="text-[11px] text-slate-400 truncate">
+                  {isEn ? 'BFS vs A* & Decision Tree' : 'Pathfinder BFS vs A* & Pohon KA'}
+                </div>
+              </div>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -557,13 +917,17 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               safePrefetch(loadGameSession);
               safePrefetch(loadSandboxEditor);
             }}
-            className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-amber-900/40 hover:border-amber-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
+            className={`flex items-center gap-3 p-3 min-h-[62px] rounded-xl text-left hover:-translate-y-0.5 active:translate-y-0 transition-all group border cursor-pointer ${
+              isNeon
+                ? 'game-panel-neon border-amber-400/45 hover:border-amber-300'
+                : 'game-panel border-slate-800 hover:border-amber-500/55'
+            }`}
           >
-            <div className="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-bold text-white group-hover:text-amber-300 transition-colors">
+            <ModeIconBadge tone="amber" isNeon={isNeon}>
+              <OdibotModeIcon name="SANDBOX" className="w-5 h-5" />
+            </ModeIconBadge>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-amber-300 transition-colors truncate">
                 {isEn ? 'Sandbox Studio' : 'Studio Sandbox'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
@@ -571,47 +935,40 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
               </div>
             </div>
           </button>
-
-          {onOpenCurriculum && (
-            <button
-              onClick={() => {
-                sounds.playClick();
-                onOpenCurriculum();
-              }}
-              onMouseEnter={() => safePrefetch(loadCurriculumModal)}
-              onTouchStart={() => safePrefetch(loadCurriculumModal)}
-              className="flex items-center gap-3 p-3 min-h-[58px] bg-slate-900/75 hover:bg-slate-800/90 border border-emerald-900/40 hover:border-emerald-500/50 rounded-xl text-left active:scale-[0.99] transition-all group"
-            >
-              <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                <GraduationCap className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-white group-hover:text-emerald-300 transition-colors">
-                  {isEn ? 'CP & ATP + Class Mode' : 'CP & ATP + Mode Kelas'}
-                </div>
-                <div className="text-[11px] text-slate-400 truncate">
-                  {isEn ? 'Phase C/D/E & CSV/HTML Report' : 'Fase C/D/E, Paket Kelas & Rapor'}
-                </div>
-              </div>
-            </button>
-          )}
         </div>
       </main>
 
-      {/* Flat Control Hints & Developer Credit Bar at bottom */}
-      <footer className="relative z-10 px-4 sm:px-6 py-3 border-t border-slate-900 bg-slate-950/90 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-1.5 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      {/* Clean Studio Footer */}
+      <footer
+        className={`relative z-10 px-4 sm:px-6 py-2.5 border-t flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-1.5 shrink-0 pb-[max(0.65rem,env(safe-area-inset-bottom))] transition-colors ${
+          isNeon
+            ? 'border-cyan-500/20 bg-[#040712]/88 backdrop-blur-md'
+            : 'border-slate-900 bg-slate-950/90'
+        }`}
+      >
         <div className="flex items-center gap-2 text-center sm:text-left">
           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 hidden sm:inline" />
           <span className="text-[11px] sm:text-xs">Dasar Pelajaran Koding dan Kecerdasan Artifisial (KA)</span>
         </div>
 
-        <div className="flex items-center gap-3 text-[11px]">
+        <div className="flex items-center gap-3 text-[11px] flex-wrap justify-center">
+          {onOpenCurriculum && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                onOpenCurriculum();
+              }}
+              onMouseEnter={() => safePrefetch(loadCurriculumModal)}
+              className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 font-semibold transition-colors"
+            >
+              <OdibotModeIcon name="CURRICULUM" className="w-4 h-4 text-emerald-400" />
+              <span>{isEn ? 'Curriculum & Teacher Mode' : 'Mode Guru · CP & ATP'}</span>
+            </button>
+          )}
+          <span className="hidden md:inline text-slate-700">|</span>
           <span className="text-slate-300 font-medium">
             Pengembang: <span className="text-cyan-400 font-semibold">Wahyu Dwi Aji, S.Pd., M.Pd.</span>
-          </span>
-          <span className="hidden md:inline text-slate-700">|</span>
-          <span className="hidden md:inline font-mono text-slate-400">
-            Enter / Space Mulai · Drag Geser Kamera
           </span>
         </div>
       </footer>

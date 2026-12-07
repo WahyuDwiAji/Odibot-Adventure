@@ -27,10 +27,10 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
   const isPreviewEquipped = currentSkin === previewSkin.id;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl max-h-[92dvh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-2xl max-h-[92dvh] border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-950/70 gap-3 shrink-0">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-800/90 bg-slate-950/75 gap-3 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold font-display text-white truncate">
               Bengkel Kostum & Bentuk Odibot
@@ -81,10 +81,10 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
                       sounds.playRobotCheer();
                       onSelectSkin(previewSkin.id);
                     }}
-                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-2 ${
+                    className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-bold font-display transition-all active:scale-95 flex items-center gap-2 whitespace-nowrap cursor-pointer ${
                       isPreviewEquipped
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                        : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-md'
+                        : 'game-btn-primary bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950'
                     }`}
                   >
                     {isPreviewEquipped ? (

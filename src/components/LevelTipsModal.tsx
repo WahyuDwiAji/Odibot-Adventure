@@ -160,12 +160,12 @@ export const LevelTipsModal: React.FC<LevelTipsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-labelledby="level-tips-title"
     >
-      <div className="relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 sm:p-6 text-slate-100 flex flex-col gap-4">
+      <div className="game-panel relative w-full max-w-2xl max-h-[92dvh] overflow-y-auto border border-slate-700/80 rounded-2xl shadow-2xl p-4 sm:p-6 text-slate-100 flex flex-col gap-4">
         {/* Top Header */}
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-800">
           <div className="flex items-start gap-3 min-w-0">

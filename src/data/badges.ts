@@ -1,4 +1,5 @@
 import { UserProgress } from '../types/game';
+import { TOTAL_LEVELS_COUNT } from './constants';
 
 export type BadgeColorTheme =
   | 'cyan'
@@ -19,6 +20,7 @@ export type BadgeIconName =
   | 'GitBranch'
   | 'Zap'
   | 'Bug'
+  | 'Globe'
   | 'Star'
   | 'Crown';
 
@@ -46,6 +48,7 @@ const SEKTOR_3_IDS = Array.from({ length: 10 }, (_, i) => `lvl-3-${i + 1}`);
 const SEKTOR_4_IDS = Array.from({ length: 10 }, (_, i) => `lvl-4-${i + 1}`);
 const SEKTOR_5_IDS = Array.from({ length: 14 }, (_, i) => `lvl-5-${i + 1}`);
 const DEBUG_IDS = Array.from({ length: 10 }, (_, i) => `dbg-${i + 1}`);
+const SEKTOR_8_IDS = Array.from({ length: 6 }, (_, i) => `lvl-8-${i + 1}`);
 
 const countCompletedIn = (progress: UserProgress, ids: string[]): number =>
   ids.reduce((acc, id) => acc + (progress.completedLevels[id] ? 1 : 0), 0);
@@ -149,14 +152,24 @@ export const ACHIEVEMENT_BADGES: AchievementBadgeDefinition[] = [
     evaluateProgress: (p) => Math.min(30, getTotalStars(p)),
   },
   {
+    id: 'galaxy-explorer',
+    title: 'Penjelajah Galaksi Luas',
+    description: 'Tuntaskan seluruh 6 misi Ekspedisi Luas & Kejutan di Sektor 8.',
+    category: 'MISI',
+    icon: 'Globe',
+    theme: 'cyan',
+    target: 6,
+    evaluateProgress: (p) => countCompletedIn(p, SEKTOR_8_IDS),
+  },
+  {
     id: 'grand-champion',
     title: 'Juara Koding & KA',
-    description: 'Tuntaskan seluruh 64 misi petualangan Odibot.',
+    description: `Tuntaskan seluruh ${TOTAL_LEVELS_COUNT} misi petualangan Odibot.`,
     category: 'MISI',
     icon: 'Crown',
     theme: 'gold',
-    target: 64,
-    evaluateProgress: (p) => Math.min(64, Object.keys(p.completedLevels).length),
+    target: TOTAL_LEVELS_COUNT,
+    evaluateProgress: (p) => Math.min(TOTAL_LEVELS_COUNT, Object.keys(p.completedLevels).length),
   },
 ];
 

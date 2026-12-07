@@ -285,12 +285,12 @@ export const InteractiveCodingTutorialModal: React.FC<InteractiveCodingTutorialM
 
   return (
     <div
-      className="fixed inset-0 z-[72] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/92 animate-in fade-in duration-150"
+      className="fixed inset-0 z-[72] flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label="Tutorial Koding Interaktif"
     >
-      <div className="relative w-full max-w-2xl max-h-[92dvh] bg-slate-900 border border-cyan-500/40 rounded-2xl shadow-2xl overflow-hidden flex flex-col text-slate-100">
+      <div className="game-panel relative w-full max-w-2xl max-h-[92dvh] border-cyan-500/40 rounded-2xl overflow-hidden flex flex-col text-slate-100">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-slate-800 bg-slate-950/80 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

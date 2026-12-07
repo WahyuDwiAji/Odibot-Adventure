@@ -1,8 +1,23 @@
 import React, { useEffect, useRef } from 'react';
 import { TitleBackgroundTheme } from '../utils/titleThemes';
+import { UiThemeMode } from '../utils/settings';
 
-const MATRIX_GLYPHS =
-  '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン{}[]<>=+-*/#%';
+const MATRIX_CODE_SNIPPETS = [
+  'def_f1():odibot.maju();',
+  'for(i=0;i<4;i++){lompat()}',
+  'if(energi>0):ambil_kristal()',
+  'while(aman):maju();baterai-=1;',
+  'if(ubin==BIRU&&!halangan):',
+  'list_rute=[0,1,2,3];return(1)',
+  'saklar=True;laser=False;f2()',
+  'path=a_star(grid,start,goal)',
+  'class_Odibot:x=4;y=2;dir="E";',
+  'print("ODIBOT_ONLINE");01011010;',
+  'if(saklar1&&saklar2):portal()',
+  'def_bfs_queue(node):visited=1',
+];
+
+const MATRIX_GLITCH_CHARS = '01{}[]()<>=+-*/;:#&|';
 
 interface MatrixRainColumn {
   x: number;
@@ -11,7 +26,9 @@ interface MatrixRainColumn {
   trailLength: number;
   cellSize: number;
   alpha: number;
-  chars: string[];
+  snippetIndex: number;
+  snippetOffset: number;
+  leadGlitchChar: string;
   mutateTimer: number;
   mutateInterval: number;
 }
@@ -61,15 +78,18 @@ interface AuroraOrb {
 
 interface TitleCodingWallpaperProps {
   theme: TitleBackgroundTheme;
+  uiTheme?: UiThemeMode;
 }
 
-const randomMatrixGlyph = (): string =>
-  MATRIX_GLYPHS[Math.floor(Math.random() * MATRIX_GLYPHS.length)];
+const randomCodeGlitchGlyph = (): string =>
+  MATRIX_GLITCH_CHARS[Math.floor(Math.random() * MATRIX_GLITCH_CHARS.length)];
 
-export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.memo(({ theme }) => {
+export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.memo(({ theme, uiTheme = 'neon' }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const themeRef = useRef(theme);
   themeRef.current = theme;
+  const uiThemeRef = useRef(uiTheme);
+  uiThemeRef.current = uiTheme;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -99,46 +119,45 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
     const buildScenes = (w: number, h: number) => {
       const t = themeRef.current;
 
-      // 0. Classic Green Matrix Digital Rain columns
+      // 0. Green Matrix Coding Rain columns (real programming code falling row-by-row)
       const cellSize = w < 640 ? 15 : 16;
       const matrixSpacing = w < 640 ? 20 : 22;
       const matrixCount = Math.max(14, Math.floor(w / matrixSpacing));
       const nextMatrix: MatrixRainColumn[] = [];
 
       for (let i = 0; i < matrixCount; i++) {
-        const trailLength = 10 + (i % 9) + Math.floor(Math.random() * 5);
-        const chars: string[] = [];
-        for (let c = 0; c < trailLength; c++) {
-          chars.push(randomMatrixGlyph());
-        }
+        const trailLength = 12 + (i % 9) + Math.floor(Math.random() * 5);
+        const snippetIndex = i % MATRIX_CODE_SNIPPETS.length;
         nextMatrix.push({
           x: i * matrixSpacing + matrixSpacing * 0.5,
           y: Math.random() * (h + trailLength * cellSize) - trailLength * cellSize * 0.35,
-          speed: 78 + (i % 5) * 26 + Math.random() * 54,
+          speed: 74 + (i % 5) * 24 + Math.random() * 48,
           trailLength,
           cellSize,
-          alpha: i % 3 === 0 ? 0.78 : i % 2 === 0 ? 0.62 : 0.46,
-          chars,
+          alpha: i % 3 === 0 ? 0.82 : i % 2 === 0 ? 0.66 : 0.48,
+          snippetIndex,
+          snippetOffset: (i * 5) % MATRIX_CODE_SNIPPETS[snippetIndex].length,
+          leadGlitchChar: randomCodeGlitchGlyph(),
           mutateTimer: Math.random() * 0.2,
-          mutateInterval: 0.08 + (i % 4) * 0.035,
+          mutateInterval: 0.09 + (i % 4) * 0.035,
         });
       }
       matrixColumns = nextMatrix;
 
-      // 1. Coding stream columns (subtle syntax hints)
-      const colSpacing = w < 640 ? 116 : 138;
+      // 1. Coding stream columns (horizontal programming statements in Matrix glow)
+      const colSpacing = w < 640 ? 120 : 148;
       const count = Math.max(3, Math.floor(w / colSpacing));
       const nextCols: CodeStreamColumn[] = [];
       for (let i = 0; i < count; i++) {
-        const x = (i + 0.45) * colSpacing + ((i % 3) - 1) * 14;
+        const x = (i + 0.38) * colSpacing + ((i % 3) - 1) * 14;
         nextCols.push({
           x,
           y: ((i * 137) % Math.max(240, h)) - 120,
-          speed: 22 + (i % 4) * 9 + (t.tier - 1) * 2.5,
+          speed: 24 + (i % 4) * 9 + (t.tier - 1) * 2.5,
           tokenIndex: (i * 3) % t.codingTokens.length,
           color: t.streamColors[i % t.streamColors.length],
-          alpha: i % 2 === 0 ? 0.16 : 0.11,
-          stepGap: 28,
+          alpha: i % 2 === 0 ? 0.36 : 0.25,
+          stepGap: 24,
         });
       }
       columns = nextCols;
@@ -259,7 +278,7 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      // 0. Classic Green Matrix Digital Rain (primary ambient backdrop)
+      // 0. Green Matrix Coding Rain (row-locked programming syntax streams)
       ctx.font = `700 ${width < 640 ? 12 : 13}px "JetBrains Mono", monospace`;
       ctx.textBaseline = 'top';
       ctx.textAlign = 'center';
@@ -271,43 +290,52 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
           col.mutateTimer += dt;
           if (col.mutateTimer >= col.mutateInterval) {
             col.mutateTimer = 0;
-            // Lead glyph morphs rapidly; 1 random tail glyph shimmers
-            col.chars[0] = randomMatrixGlyph();
-            if (col.trailLength > 2) {
-              const randIdx = 1 + Math.floor(Math.random() * (col.trailLength - 1));
-              col.chars[randIdx] = randomMatrixGlyph();
-            }
+            col.leadGlitchChar = randomCodeGlitchGlyph();
           }
           const maxSpan = col.trailLength * col.cellSize;
           if (col.y - maxSpan > height + 24) {
             col.y = -col.cellSize * (1 + Math.random() * 6);
-            col.speed = 78 + (i % 5) * 26 + Math.random() * 54;
+            col.speed = 74 + (i % 5) * 24 + Math.random() * 48;
+            col.snippetIndex = (col.snippetIndex + 1) % MATRIX_CODE_SNIPPETS.length;
+            col.snippetOffset = Math.floor(
+              Math.random() * MATRIX_CODE_SNIPPETS[col.snippetIndex].length
+            );
           }
         }
 
+        const snippet = MATRIX_CODE_SNIPPETS[col.snippetIndex];
+        const snippetLen = snippet.length;
+        const headRow = Math.floor(col.y / col.cellSize);
+
         // Keep center hero super crisp while letting flanks glow Matrix-green
         const centerNorm = Math.abs(col.x - width / 2) / Math.max(1, width / 2);
-        const readabilityAttenuation = 0.34 + 0.66 * Math.min(1, Math.pow(centerNorm * 1.18, 1.15));
+        const readabilityAttenuation = 0.3 + 0.7 * Math.min(1, Math.pow(centerNorm * 1.18, 1.15));
 
         for (let k = 0; k < col.trailLength; k++) {
-          const glyphY = col.y - k * col.cellSize;
+          const rowIdx = headRow - k;
+          const glyphY = rowIdx * col.cellSize;
           if (glyphY < -col.cellSize || glyphY > height + col.cellSize) continue;
 
           const tailFrac = k / Math.max(1, col.trailLength - 1);
-          const fade = Math.pow(1 - tailFrac, 1.45);
+          const fade = Math.pow(1 - tailFrac, 1.4);
           const alpha = col.alpha * fade * readabilityAttenuation;
           if (alpha <= 0.02) continue;
 
+          const charIdx = (((rowIdx + col.snippetOffset) % snippetLen) + snippetLen) % snippetLen;
+          const glyphChar =
+            k === 0 && i % 4 === 0 ? col.leadGlitchChar : snippet[charIdx];
+
           if (k === 0) {
-            // Soft phosphor green halo behind lead character
-            ctx.globalAlpha = alpha * 0.42;
-            ctx.fillStyle = '#22C55E';
+            const isNeonCyanLead = uiThemeRef.current === 'neon' && i % 5 === 0;
+            // Soft phosphor green (or electric cyan accent in Neon theme) halo behind lead character
+            ctx.globalAlpha = alpha * (uiThemeRef.current === 'neon' ? 0.56 : 0.42);
+            ctx.fillStyle = isNeonCyanLead ? '#22D3EE' : '#22C55E';
             ctx.beginPath();
-            ctx.arc(col.x, glyphY + col.cellSize * 0.46, col.cellSize * 0.56, 0, Math.PI * 2);
+            ctx.arc(col.x, glyphY + col.cellSize * 0.46, col.cellSize * 0.62, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.globalAlpha = Math.min(0.95, alpha * 1.15);
-            ctx.fillStyle = '#DCFCE7';
+            ctx.globalAlpha = Math.min(0.98, alpha * 1.18);
+            ctx.fillStyle = isNeonCyanLead ? '#ECFEFF' : '#DCFCE7';
           } else if (k === 1) {
             ctx.globalAlpha = alpha;
             ctx.fillStyle = '#86EFAC';
@@ -322,7 +350,7 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
             ctx.fillStyle = '#15803D';
           }
 
-          ctx.fillText(col.chars[k], col.x, glyphY);
+          ctx.fillText(glyphChar, col.x, glyphY);
         }
       }
 
@@ -371,15 +399,16 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
         const tailFrac = Math.max(0, trace.pulsePos - trace.pulseLength);
         const headPt = pointAlongTrace(trace, trace.pulsePos);
         const tailPt = pointAlongTrace(trace, tailFrac);
+        const isNeon = uiThemeRef.current === 'neon';
 
         const grad = ctx.createLinearGradient(tailPt.x, tailPt.y, headPt.x, headPt.y);
         grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-        grad.addColorStop(0.7, t.circuitPulseColor);
+        grad.addColorStop(0.7, isNeon ? '#22D3EE' : t.circuitPulseColor);
         grad.addColorStop(1, '#FFFFFF');
 
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = isNeon ? 0.9 : 0.72;
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 2.2;
+        ctx.lineWidth = isNeon ? 2.6 : 2.2;
         ctx.beginPath();
         ctx.moveTo(tailPt.x, tailPt.y);
         let acc = 0;
@@ -448,8 +477,8 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
         ctx.fill();
       }
 
-      // D. Cascading Coding Syntax Streams
-      ctx.font = '600 11px "JetBrains Mono", monospace';
+      // D. Cascading Coding Syntax Streams (Matrix-styled live Python/JS commands)
+      ctx.font = '700 11.5px "JetBrains Mono", monospace';
       ctx.textBaseline = 'top';
 
       for (let i = 0; i < columns.length; i++) {
@@ -461,24 +490,31 @@ export const TitleCodingWallpaper: React.FC<TitleCodingWallpaperProps> = React.m
           col.tokenIndex = (col.tokenIndex + 1) % t.codingTokens.length;
         }
 
-        ctx.strokeStyle = t.streamColors[i % t.streamColors.length];
-        ctx.globalAlpha = col.alpha * 0.2;
+        const centerNorm = Math.abs(col.x - width / 2) / Math.max(1, width / 2);
+        const edgeBoost = 0.28 + 0.72 * Math.min(1, centerNorm * 1.25);
+
+        ctx.strokeStyle = '#22C55E';
+        ctx.globalAlpha = col.alpha * 0.35 * edgeBoost;
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(col.x - 8, Math.max(0, col.y - streamHeight));
         ctx.lineTo(col.x - 8, Math.min(height, col.y + 18));
         ctx.stroke();
 
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 5; k++) {
           const lineY = col.y - k * col.stepGap;
           if (lineY < -20 || lineY > height + 20) continue;
 
-          const centerNorm = Math.abs(col.x - width / 2) / Math.max(1, width / 2);
-          const edgeBoost = 0.55 + 0.45 * Math.min(1, centerNorm * 1.25);
-          const fade = (1 - k * 0.22) * col.alpha * edgeBoost;
+          const fade = (1 - k * 0.18) * col.alpha * edgeBoost;
+          if (fade <= 0.02) continue;
 
           ctx.globalAlpha = fade;
-          ctx.fillStyle = k === 0 ? '#E2E8F0' : t.streamColors[i % t.streamColors.length];
+          ctx.fillStyle =
+            k === 0
+              ? '#DCFCE7'
+              : k === 1
+              ? '#4ADE80'
+              : t.streamColors[i % t.streamColors.length];
           const token = t.codingTokens[(col.tokenIndex + k) % t.codingTokens.length];
           ctx.fillText(token, col.x, lineY);
         }

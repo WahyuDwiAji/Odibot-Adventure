@@ -61,14 +61,14 @@ export const CyberTerminalInspector: React.FC<CyberTerminalInspectorProps> = Rea
   }, [crystalAnimTick]);
 
   return (
-    <div className="bg-slate-950 border border-slate-800 rounded-xl sm:rounded-2xl shadow-xl overflow-hidden">
+    <div className="game-panel border border-slate-800/90 rounded-xl sm:rounded-2xl overflow-hidden">
       {/* Top Header of Inspector */}
-      <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-900/90 border-b border-slate-800 text-xs gap-2">
+      <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 bg-slate-950/75 border-b border-slate-800/80 text-xs gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
           <Cpu className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span className="font-mono font-bold text-cyan-400 tracking-wide truncate text-[11px] sm:text-xs">
-            <span className="sm:hidden">INSPEKTOR RAM</span>
-            <span className="hidden sm:inline">INSPEKTOR MEMORI &amp; TRACE</span>
+          <span className="font-display font-bold text-cyan-300 tracking-wide truncate text-[11px] sm:text-xs">
+            <span className="sm:hidden">Inspektor RAM</span>
+            <span className="hidden sm:inline">Inspektor Memori &amp; Trace</span>
           </span>
         </div>
 

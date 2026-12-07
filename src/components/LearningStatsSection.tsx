@@ -5,6 +5,7 @@ import {
   Bug,
   Cpu,
   GitBranch,
+  Globe,
   ListOrdered,
   PieChart,
   Repeat,
@@ -45,6 +46,10 @@ const ConceptIcon: React.FC<{ name: ConceptIconName; className?: string }> = ({
       return <Boxes className={className} />;
     case 'Bug':
       return <Bug className={className} />;
+    case 'Sparkles':
+      return <Sparkles className={className} />;
+    case 'Globe':
+      return <Globe className={className} />;
   }
 };
 
@@ -142,7 +147,7 @@ export const LearningStatsSection: React.FC<LearningStatsSectionProps> = ({ prog
           </h3>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {metricMode === 'MASTERY'
-              ? 'Distribusi misi selesai di setiap topik inti kurikulum (64 misi).'
+              ? `Distribusi misi selesai di setiap topik inti kurikulum (${stats.totalLevels} misi).`
               : 'Frekuensi latihan blok konsep di seluruh misi, termasuk level kombinasi.'}
           </p>
         </div>
@@ -229,7 +234,7 @@ export const LearningStatsSection: React.FC<LearningStatsSectionProps> = ({ prog
               </div>
             ) : (
               <span className="text-xs font-bold text-emerald-400 block mt-0.5">
-                Semua 64 misi telah dituntaskan!
+                Semua {stats.totalLevels} misi telah dituntaskan!
               </span>
             )}
           </div>
@@ -397,54 +402,58 @@ export const LearningStatsSection: React.FC<LearningStatsSectionProps> = ({ prog
 
           {/* SVG Bar Chart */}
           <div className="w-full">
-            <svg
-              viewBox="0 0 330 168"
-              className="w-full h-auto overflow-visible"
-              role="img"
-              aria-label="Grafik batang persentase penguasaan tiap konsep koding"
-            >
-              {/* Horizontal Y-Axis Gridlines */}
-              {[0, 50, 100].map((tick) => {
-                const y = 128 - (tick / 100) * 104;
-                return (
-                  <g key={tick}>
-                    <line
-                      x1="30"
-                      y1={y}
-                      x2="322"
-                      y2={y}
-                      stroke={tick === 0 ? '#334155' : '#1e293b'}
-                      strokeDasharray={tick === 0 ? undefined : '3 3'}
-                      strokeWidth="1"
-                    />
-                    <text
-                      x="24"
-                      y={y + 3.5}
-                      textAnchor="end"
-                      fill="#64748b"
-                      fontSize="9.5"
-                      fontFamily="monospace"
-                    >
-                      {tick}%
-                    </text>
-                  </g>
-                );
-              })}
+            {(() => {
+              const slotWidth = 42;
+              const barWidth = 24;
+              const leftOffset = 38;
+              const chartWidth = Math.max(330, leftOffset + stats.concepts.length * slotWidth + 6);
+              return (
+                <svg
+                  viewBox={`0 0 ${chartWidth} 168`}
+                  className="w-full h-auto overflow-visible"
+                  role="img"
+                  aria-label="Grafik batang persentase penguasaan tiap konsep koding"
+                >
+                  {/* Horizontal Y-Axis Gridlines */}
+                  {[0, 50, 100].map((tick) => {
+                    const y = 128 - (tick / 100) * 104;
+                    return (
+                      <g key={tick}>
+                        <line
+                          x1="30"
+                          y1={y}
+                          x2={chartWidth - 6}
+                          y2={y}
+                          stroke={tick === 0 ? '#334155' : '#1e293b'}
+                          strokeDasharray={tick === 0 ? undefined : '3 3'}
+                          strokeWidth="1"
+                        />
+                        <text
+                          x="24"
+                          y={y + 3.5}
+                          textAnchor="end"
+                          fill="#64748b"
+                          fontSize="9.5"
+                          fontFamily="monospace"
+                        >
+                          {tick}%
+                        </text>
+                      </g>
+                    );
+                  })}
 
-              {/* Bars */}
-              {stats.concepts.map((concept, idx) => {
-                const m = getMetricValues(concept);
-                const slotWidth = 48;
-                const barWidth = 26;
-                const x = 38 + idx * slotWidth;
-                const maxBarHeight = 104;
-                const barHeight = Math.max(
-                  m.percent > 0 ? 5 : 2,
-                  Math.round((m.percent / 100) * maxBarHeight)
-                );
-                const y = 128 - barHeight;
-                const isSelected = selectedConceptId === concept.id;
-                const isDimmed = selectedConceptId !== null && !isSelected;
+                  {/* Bars */}
+                  {stats.concepts.map((concept, idx) => {
+                    const m = getMetricValues(concept);
+                    const x = leftOffset + idx * slotWidth;
+                    const maxBarHeight = 104;
+                    const barHeight = Math.max(
+                      m.percent > 0 ? 5 : 2,
+                      Math.round((m.percent / 100) * maxBarHeight)
+                    );
+                    const y = 128 - barHeight;
+                    const isSelected = selectedConceptId === concept.id;
+                    const isDimmed = selectedConceptId !== null && !isSelected;
 
                 return (
                   <g
@@ -542,9 +551,11 @@ export const LearningStatsSection: React.FC<LearningStatsSectionProps> = ({ prog
                       {m.completed}/{m.total}
                     </text>
                   </g>
-                );
-              })}
-            </svg>
+                  );
+                  })}
+                </svg>
+              );
+            })()}
           </div>
 
           {/* Focused Concept Detail Strip */}

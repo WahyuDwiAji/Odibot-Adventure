@@ -261,6 +261,51 @@ export const CONCEPT_QUIZZES: ConceptQuiz[] = [
       },
     ],
   },
+  {
+    id: 'quiz-zone-8',
+    zoneId: 'zone-expedition',
+    title: 'Kuis Konsep Sektor 8: Ekspedisi Luas & Event Anomali',
+    subtitle: 'Uji pemahaman algoritma skalabel di peta luas, anggaran energi, dan event dinamis.',
+    fase: 'FASE_E',
+    questions: [
+      {
+        id: 'q8-1',
+        prompt: 'Mengapa pemecahan fungsi F1/F2 dan perulangan sangat membantu di arena luas seperti 11×7 atau 12×8?',
+        options: [
+          'Agar ukuran layar menjadi lebih kecil',
+          'Menjaga jumlah blok kode tetap ringkas dan mudah dirawat meski jarak lintasan sangat panjang',
+          'Membuat robot melompat otomatis tanpa perintah',
+          'Menghapus semua kristal di peta',
+        ],
+        correctIndex: 1,
+        explanation: 'Skalabilitas algoritma memungkinkan satu pola kode ringkas menangani lintasan atau data berskala besar tanpa menulis ulang perintah satu per satu.',
+      },
+      {
+        id: 'q8-2',
+        prompt: 'Dalam simulasi berbasis event (event-driven), apa yang terjadi ketika robot menginjak titik pemicu kejutan?',
+        options: [
+          'State lingkungan (seperti jembatan, laser, atau portal) dapat berubah secara dinamis saat runtime',
+          'Program langsung dihapus',
+          'Variabel selalu kembali ke nol',
+          'Kamera tidak bisa digeser lagi',
+        ],
+        correctIndex: 0,
+        explanation: 'Trigger berbasis event memicu aksi otomatis saat kondisi tercapai—misalnya memunculkan jembatan atau memadamkan laser secara real-time.',
+      },
+      {
+        id: 'q8-3',
+        prompt: 'Jika baterai awal 8, robot melangkah 20 kali, dan hanya ada 1 Charger (+4), strategi apa yang membuat misi tetap berhasil?',
+        options: [
+          'Berputar di tempat sampai baterai habis',
+          'Memanfaatkan rute ke titik kejutan penambah energi atau menghemat langkah maju',
+          'Menghapus semua blok gerak',
+          'Mengabaikan posisi Terminal Emas',
+        ],
+        correctIndex: 1,
+        explanation: 'Dalam constraint routing, agen harus memperhitungkan lokasi pengisian energi (charger/anomali) agar total sumber daya mencukupi hingga tujuan akhir.',
+      },
+    ],
+  },
 ];
 
 export function getQuizForZone(zoneId: string): ConceptQuiz | undefined {

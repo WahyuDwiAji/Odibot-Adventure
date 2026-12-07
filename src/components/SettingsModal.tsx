@@ -5,16 +5,19 @@ import {
   Languages,
   Music,
   SlidersHorizontal,
+  Sparkles,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import {
   AppSettings,
+  BgmStyle,
   loadAppSettings,
   saveAppSettings,
   TextScaleMode,
   UiLanguage,
+  UiThemeMode,
 } from '../utils/settings';
 import { sounds } from '../utils/audio';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -41,14 +44,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     sounds.setSfxVolume(next.sfxVolume);
     sounds.setBgmVolume(next.bgmVolume);
     sounds.setBgmEnabled(next.bgmEnabled);
+    sounds.setBgmStyle(next.bgmStyle);
     onSettingsChanged(next);
   };
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5 bg-slate-950/92 animate-in fade-in duration-150">
-      <div className="relative w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[90dvh]">
+    <div className="fixed inset-0 z-[75] flex items-center justify-center p-3 sm:p-5 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+      <div className="game-panel relative w-full max-w-lg border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[90dvh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/80 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/90 bg-slate-950/80 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/35 flex items-center justify-center text-cyan-400">
               <SlidersHorizontal className="w-4 h-4" />
@@ -148,24 +152,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 {settings.bgmEnabled && (
-                  <label className="block space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-400">Volume Musik Latar</span>
-                      <span className="font-mono tabular-nums text-purple-300">
-                        {Math.round(settings.bgmVolume * 100)}%
-                      </span>
+                  <div className="space-y-3 pt-1">
+                    <label className="block space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-400">Volume Musik Latar</span>
+                        <span className="font-mono tabular-nums text-purple-300">
+                          {Math.round(settings.bgmVolume * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(settings.bgmVolume * 100)}
+                        onChange={(e) =>
+                          updateSettings({ bgmVolume: Number(e.target.value) / 100 })
+                        }
+                        className="w-full accent-purple-400 cursor-pointer"
+                      />
+                    </label>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
+                      <div>
+                        <div className="text-xs text-slate-300 font-medium">Gaya Musik Latar</div>
+                        <div className="text-[11px] text-slate-400">
+                          {settings.bgmStyle === 'CERIA'
+                            ? 'Melodi ceria & bersemangat (Synth-Pop)'
+                            : settings.bgmStyle === 'ARCADE'
+                            ? 'Ritme retro seru & energik (Chiptune)'
+                            : 'Irama lembut & fokus santai (Marimba)'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg shrink-0 self-start sm:self-auto">
+                        {(
+                          [
+                            { id: 'CERIA', label: 'Ceria' },
+                            { id: 'ARCADE', label: 'Arcade' },
+                            { id: 'SANTAI', label: 'Santai' },
+                          ] as { id: BgmStyle; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              sounds.playClick();
+                              updateSettings({ bgmStyle: opt.id });
+                            }}
+                            className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+                              settings.bgmStyle === opt.id
+                                ? 'bg-gradient-to-r from-purple-500 to-cyan-400 text-slate-950 shadow-[0_0_12px_rgba(168,85,247,0.35)]'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={Math.round(settings.bgmVolume * 100)}
-                      onChange={(e) =>
-                        updateSettings({ bgmVolume: Number(e.target.value) / 100 })
-                      }
-                      className="w-full accent-purple-400 cursor-pointer"
-                    />
-                  </label>
+                  </div>
                 )}
               </div>
             </div>
@@ -179,6 +223,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </span>
 
             <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3 text-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-800/80">
+                <div className="flex items-start gap-2">
+                  <Sparkles className="w-4 h-4 text-cyan-400 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-slate-200 font-medium">Tema Tampilan Antarmuka</div>
+                    <div className="text-slate-400">Pilih gaya Space Klasik atau Neon Modern</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg shrink-0 self-start sm:self-auto">
+                  {(
+                    [
+                      { id: 'classic', label: 'Space Klasik' },
+                      { id: 'neon', label: 'Neon Modern' },
+                    ] as { id: UiThemeMode; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        updateSettings({ uiTheme: opt.id });
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all whitespace-nowrap ${
+                        settings.uiTheme === opt.id
+                          ? opt.id === 'neon'
+                            ? 'bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 shadow-[0_0_12px_rgba(34,211,238,0.45)]'
+                            : 'bg-cyan-600 text-slate-950'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <div className="text-slate-200 font-medium">Ukuran Teks Antarmuka</div>

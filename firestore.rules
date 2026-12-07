@@ -77,7 +77,7 @@ service cloud.firestore {
         && isValidSkin(data.skinId)
         && data.badgeCount is int
         && data.badgeCount >= 0
-        && data.badgeCount <= 10
+        && data.badgeCount <= 20
         && data.fastestMissionMs is int
         && data.fastestMissionMs >= 0
         && data.fastestMissionMs <= 3600000

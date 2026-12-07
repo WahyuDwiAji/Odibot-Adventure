@@ -8,7 +8,8 @@ export type ConceptCategoryId =
   | 'functions'
   | 'branching'
   | 'debugging'
-  | 'autonomous_ai';
+  | 'autonomous_ai'
+  | 'expedition';
 
 export type ConceptIconName =
   | 'Cpu'
@@ -17,7 +18,8 @@ export type ConceptIconName =
   | 'Boxes'
   | 'GitBranch'
   | 'Bug'
-  | 'Sparkles';
+  | 'Sparkles'
+  | 'Globe';
 
 export interface ConceptMasteryStat {
   id: ConceptCategoryId;
@@ -194,6 +196,20 @@ const CONCEPT_DEFINITIONS: ConceptDefinition[] = [
     textClass: 'text-pink-300',
     badgeClass: 'bg-pink-500/15 text-pink-300 border-pink-500/40',
     matchesExposure: (lvl) => lvl.zoneId === 'zone-ai',
+  },
+  {
+    id: 'expedition',
+    zoneId: 'zone-expedition',
+    label: 'Ekspedisi Luas & Event Kejutan',
+    shortLabel: 'Ekspedisi Luas',
+    sectorLabel: 'Sektor 8',
+    description: 'Navigasi arena raksasa hingga 12×8 ubin dan pemecahan misi dengan event kejutan dinamis.',
+    icon: 'Globe',
+    colorHex: '#22d3ee',
+    barClass: 'bg-cyan-400',
+    textClass: 'text-cyan-300',
+    badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+    matchesExposure: (lvl) => lvl.zoneId === 'zone-expedition' || lvl.gridWidth >= 8 || lvl.gridHeight >= 7,
   },
 ];
 

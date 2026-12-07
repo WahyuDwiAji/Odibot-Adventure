@@ -24,7 +24,7 @@
         },
         "badgeCount": {
           "type": "integer",
-          "description": "Total unlocked achievement badges (0 to 10)."
+          "description": "Total unlocked achievement badges (0 to 20)."
         },
         "fastestMissionMs": {
           "type": "integer",

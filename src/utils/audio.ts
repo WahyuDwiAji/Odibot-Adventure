@@ -1,21 +1,130 @@
-import { loadAppSettings } from './settings';
+import { BgmStyle, loadAppSettings } from './settings';
 
 export type BgmScene = 'TITLE' | 'MISSION' | 'DEBUG';
 
-// Procedural Web Audio API sound & adaptive BGM synthesizer for Odibot
+// Procedural Web Audio API sound & adaptive cheerful BGM synthesizer for Odibot
 // Zero external sound asset dependency - instant, reliable, offline-ready!
+
+function midiToFreq(midi: number): number {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+// MIDI note constants for readable, tuneful 64-step patterns
+const N = {
+  E2: 40, F2: 41, G2: 43, A2: 45, Bb2: 46, B2: 47,
+  C3: 48, D3: 50, E3: 52, F3: 53, G3: 55, A3: 57, Bb3: 58, B3: 59,
+  C4: 60, D4: 62, E4: 64, F4: 65, Fs4: 66, G4: 67, A4: 69, Bb4: 70, B4: 71,
+  C5: 72, D5: 74, E5: 76, F5: 77, Fs5: 78, G5: 79, A5: 81, Bb5: 82, B5: 83,
+  C6: 84, D6: 86,
+} as const;
+
+interface SceneTrack {
+  stepSec: number;
+  // 64 steps (4 bars x 16 sixteenth-notes), 0 = rest
+  melody: number[];
+  bass: number[];
+  // 4 chords (1 per bar), each an array of 4 arp notes
+  arps: [number[], number[], number[], number[]];
+}
+
+// Upbeat, joyful 64-step melodies tailored to each screen
+const SCENE_TRACKS: Record<BgmScene, SceneTrack> = {
+  // Sunny Space Adventure (C - G - Am/F - F/G, ~123 BPM)
+  TITLE: {
+    stepSec: 0.122,
+    melody: [
+      // Bar 1 (C)
+      N.E5, 0, N.G5, 0, N.C6, 0, N.G5, 0, N.A5, N.G5, N.E5, 0, N.G5, 0, N.E5, 0,
+      // Bar 2 (G)
+      N.D5, 0, N.G5, 0, N.B5, 0, N.A5, 0, N.G5, 0, N.E5, 0, N.D5, 0, N.E5, N.G5,
+      // Bar 3 (Am -> F)
+      N.E5, 0, N.A5, 0, N.C6, 0, N.B5, 0, N.A5, 0, N.F5, 0, N.C6, 0, N.A5, 0,
+      // Bar 4 (F -> G7 -> C turnaround)
+      N.G5, 0, N.A5, 0, N.B5, 0, N.D6, 0, N.C6, 0, N.G5, 0, N.E5, 0, N.D5, 0,
+    ],
+    bass: [
+      N.C3, 0, N.C4, 0, N.G3, 0, N.C4, 0, N.C3, 0, N.G3, 0, N.C4, 0, N.G3, 0,
+      N.G2, 0, N.G3, 0, N.D3, 0, N.G3, 0, N.G2, 0, N.D3, 0, N.G3, 0, N.D3, 0,
+      N.A2, 0, N.A3, 0, N.E3, 0, N.A3, 0, N.F2, 0, N.F3, 0, N.C3, 0, N.F3, 0,
+      N.F2, 0, N.C3, 0, N.G2, 0, N.D3, 0, N.G2, 0, N.G3, 0, N.D3, 0, N.B2, 0,
+    ],
+    arps: [
+      [N.E4, N.G4, N.C5, N.E5],
+      [N.D4, N.G4, N.B4, N.D5],
+      [N.C4, N.E4, N.A4, N.C5],
+      [N.F4, N.A4, N.G4, N.B4],
+    ],
+  },
+
+  // Energetic Exploratory Hop (G - Em - C - D7, ~118 BPM)
+  MISSION: {
+    stepSec: 0.127,
+    melody: [
+      // Bar 1 (G)
+      N.B4, 0, N.D5, 0, N.G5, 0, N.Fs5, 0, N.G5, 0, N.D5, 0, N.B4, 0, N.D5, 0,
+      // Bar 2 (Em)
+      N.E5, 0, N.G5, 0, N.B5, 0, N.A5, 0, N.G5, 0, N.E5, 0, N.D5, 0, N.B4, 0,
+      // Bar 3 (C)
+      N.C5, 0, N.E5, 0, N.G5, 0, N.E5, 0, N.A5, 0, N.G5, 0, N.E5, 0, N.C5, 0,
+      // Bar 4 (D7)
+      N.D5, 0, N.Fs5, 0, N.A5, 0, N.B5, 0, N.A5, 0, N.Fs5, 0, N.D5, 0, N.Fs5, 0,
+    ],
+    bass: [
+      N.G2, 0, N.G3, 0, N.D3, 0, N.G3, 0, N.G2, 0, N.D3, 0, N.G3, 0, N.D3, 0,
+      N.E2, 0, N.E3, 0, N.B2, 0, N.E3, 0, N.E2, 0, N.B2, 0, N.E3, 0, N.B2, 0,
+      N.C3, 0, N.C4, 0, N.G3, 0, N.C4, 0, N.C3, 0, N.G3, 0, N.C4, 0, N.G3, 0,
+      N.D3, 0, N.D4, 0, N.A3, 0, N.D4, 0, N.D3, 0, N.A3, 0, N.Fs4 - 24, 0, N.A3, 0,
+    ],
+    arps: [
+      [N.G4, N.B4, N.D5, N.G5],
+      [N.E4, N.G4, N.B4, N.E5],
+      [N.C4, N.E4, N.G4, N.C5],
+      [N.D4, N.Fs4, N.A4, N.C5],
+    ],
+  },
+
+  // Playful Puzzle Detective Groove (F - Bb - Gm7 - C7, ~125 BPM)
+  DEBUG: {
+    stepSec: 0.12,
+    melody: [
+      // Bar 1 (F)
+      N.A4, 0, N.C5, 0, N.F5, 0, N.E5, 0, N.D5, 0, N.C5, 0, N.A4, 0, N.C5, 0,
+      // Bar 2 (Bb)
+      N.D5, 0, N.F5, 0, N.Bb5, 0, N.A5, 0, N.G5, 0, N.F5, 0, N.D5, 0, N.F5, 0,
+      // Bar 3 (Gm7)
+      N.G5, 0, N.Bb5, 0, N.D6, 0, N.C6, 0, N.Bb5, 0, N.G5, 0, N.F5, 0, N.D5, 0,
+      // Bar 4 (C7)
+      N.E5, 0, N.G5, 0, N.Bb5, 0, N.A5, 0, N.G5, 0, N.E5, 0, N.C5, 0, N.E5, 0,
+    ],
+    bass: [
+      N.F2, 0, N.F3, 0, N.C3, 0, N.F3, 0, N.F2, 0, N.C3, 0, N.F3, 0, N.C3, 0,
+      N.Bb2, 0, N.Bb3, 0, N.F3, 0, N.Bb3, 0, N.Bb2, 0, N.F3, 0, N.Bb3, 0, N.F3, 0,
+      N.G2, 0, N.G3, 0, N.D3, 0, N.G3, 0, N.G2, 0, N.D3, 0, N.G3, 0, N.D3, 0,
+      N.C3, 0, N.C4, 0, N.G3, 0, N.Bb3, 0, N.C3, 0, N.G3, 0, N.C4, 0, N.G3, 0,
+    ],
+    arps: [
+      [N.F4, N.A4, N.C5, N.F5],
+      [N.Bb4, N.D5, N.F5, N.Bb5],
+      [N.G4, N.Bb4, N.D5, N.F5],
+      [N.E4, N.G4, N.Bb4, N.C5],
+    ],
+  },
+};
 
 class SoundSystem {
   private ctx: AudioContext | null = null;
   private sfxMasterGain: GainNode | null = null;
   private bgmMasterGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private isMuted: boolean = false;
   private sfxVolume: number = 0.85;
-  private bgmVolume: number = 0.3;
+  private bgmVolume: number = 0.45;
   private bgmEnabled: boolean = true;
+  private bgmStyle: BgmStyle = 'CERIA';
   private bgmScene: BgmScene = 'TITLE';
   private bgmTimer: ReturnType<typeof setInterval> | null = null;
   private bgmStep: number = 0;
+  private bgmNextNoteTime: number = 0;
 
   constructor() {
     try {
@@ -27,6 +136,7 @@ class SoundSystem {
       this.sfxVolume = settings.sfxVolume;
       this.bgmVolume = settings.bgmVolume;
       this.bgmEnabled = settings.bgmEnabled;
+      this.bgmStyle = settings.bgmStyle || 'CERIA';
     } catch {
       this.isMuted = false;
     }
@@ -57,8 +167,17 @@ class SoundSystem {
 
           this.bgmMasterGain = this.ctx.createGain();
           this.bgmMasterGain.gain.value =
-            this.isMuted || !this.bgmEnabled ? 0 : this.bgmVolume * 0.22;
+            this.isMuted || !this.bgmEnabled ? 0 : this.bgmVolume * 0.36;
           this.bgmMasterGain.connect(this.ctx.destination);
+
+          // Pre-build short white-noise buffer once for crisp light percussion
+          const bufLen = Math.floor(this.ctx.sampleRate * 0.1);
+          const buf = this.ctx.createBuffer(1, bufLen, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          this.noiseBuffer = buf;
         }
       }
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -121,6 +240,10 @@ class SoundSystem {
   public setBgmVolume(vol: number) {
     this.bgmVolume = Math.max(0, Math.min(1, vol));
     this.syncGains();
+    if (this.bgmVolume > 0.01 && this.bgmEnabled && !this.isMuted) {
+      this.initCtx();
+      this.ensureBgmRunning();
+    }
   }
 
   public setBgmEnabled(enabled: boolean) {
@@ -134,10 +257,22 @@ class SoundSystem {
     }
   }
 
+  public setBgmStyle(style: BgmStyle) {
+    if (this.bgmStyle === style) return;
+    this.bgmStyle = style;
+    this.bgmStep = 0;
+    if (this.ctx) {
+      this.bgmNextNoteTime = this.ctx.currentTime + 0.02;
+    }
+  }
+
   public setBgmScene(scene: BgmScene) {
     if (this.bgmScene === scene) return;
     this.bgmScene = scene;
     this.bgmStep = 0;
+    if (this.ctx) {
+      this.bgmNextNoteTime = this.ctx.currentTime + 0.02;
+    }
   }
 
   private syncGains() {
@@ -152,9 +287,9 @@ class SoundSystem {
     }
     if (this.bgmMasterGain) {
       this.bgmMasterGain.gain.setTargetAtTime(
-        this.isMuted || !this.bgmEnabled ? 0 : this.bgmVolume * 0.22,
+        this.isMuted || !this.bgmEnabled ? 0 : this.bgmVolume * 0.36,
         now,
-        0.08
+        0.06
       );
     }
   }
@@ -169,58 +304,196 @@ class SoundSystem {
   private ensureBgmRunning() {
     if (this.isMuted || !this.bgmEnabled || this.bgmVolume <= 0.01) return;
     if (this.bgmTimer) return;
+    if (this.ctx) {
+      this.bgmNextNoteTime = this.ctx.currentTime + 0.03;
+    }
 
+    // Tight 40ms lookahead scheduler for rock-solid Web Audio timing
     this.bgmTimer = setInterval(() => {
       if (this.isMuted || !this.bgmEnabled || this.bgmVolume <= 0.01) return;
       if (!this.ctx || this.ctx.state !== 'running' || !this.bgmMasterGain) return;
       if (typeof document !== 'undefined' && document.hidden) return;
-      this.playBgmPhrase();
-    }, 1500);
+
+      const lookaheadEnd = this.ctx.currentTime + 0.14;
+      if (this.bgmNextNoteTime < this.ctx.currentTime - 0.2) {
+        this.bgmNextNoteTime = this.ctx.currentTime + 0.02;
+      }
+
+      const track = SCENE_TRACKS[this.bgmScene];
+      const tempoScale =
+        this.bgmStyle === 'SANTAI' ? 1.18 : this.bgmStyle === 'ARCADE' ? 0.94 : 1.0;
+      const stepDur = track.stepSec * tempoScale;
+
+      let safety = 0;
+      while (this.bgmNextNoteTime < lookaheadEnd && safety < 4) {
+        this.scheduleBgmStep(this.bgmStep, this.bgmNextNoteTime, stepDur, track);
+        this.bgmStep = (this.bgmStep + 1) % 64;
+        this.bgmNextNoteTime += stepDur;
+        safety++;
+      }
+    }, 40);
   }
 
-  private playBgmPhrase() {
+  private scheduleBgmStep(
+    step: number,
+    time: number,
+    stepDur: number,
+    track: SceneTrack
+  ) {
     const ctx = this.ctx;
     const out = this.bgmMasterGain;
     if (!ctx || !out) return;
 
-    const now = ctx.currentTime;
-    // Scales tailored to each screen atmosphere
-    const scales: Record<BgmScene, number[]> = {
-      TITLE: [261.63, 329.63, 392.0, 493.88, 523.25, 392.0, 329.63, 293.66], // Cmaj9 cosmic calm
-      MISSION: [220.0, 261.63, 329.63, 392.0, 440.0, 392.0, 329.63, 293.66], // Am7 focused exploration
-      DEBUG: [246.94, 293.66, 369.99, 440.0, 369.99, 329.63, 293.66, 220.0], // Bm7/A forensic mystery
-    };
-    const notes = scales[this.bgmScene];
-    const note = notes[this.bgmStep % notes.length];
-    this.bgmStep++;
+    const style = this.bgmStyle;
+    const barIdx = Math.floor(step / 16) % 4;
+    const stepInBar = step % 16;
 
     try {
-      // Soft ambient pad tone
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(note, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.28, now + 0.35);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.42);
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(now);
-      osc.stop(now + 1.46);
+      // 1. Cheerful Lead Melody
+      const melMidi = track.melody[step % track.melody.length];
+      if (melMidi > 0) {
+        const freq = midiToFreq(melMidi);
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
 
-      // Gentle fifth shimmer every 2 steps
-      if (this.bgmStep % 2 === 1) {
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'triangle';
-        osc2.frequency.setValueAtTime(note * 1.5, now + 0.28);
-        gain2.gain.setValueAtTime(0.001, now + 0.28);
-        gain2.gain.linearRampToValueAtTime(0.09, now + 0.42);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
-        osc2.connect(gain2);
-        gain2.connect(out);
-        osc2.start(now + 0.28);
-        osc2.stop(now + 1.35);
+        osc.type = style === 'ARCADE' ? 'square' : style === 'SANTAI' ? 'sine' : 'triangle';
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(
+          style === 'ARCADE' ? 1950 : style === 'SANTAI' ? 1600 : 3200,
+          time
+        );
+
+        const dur = stepDur * (style === 'SANTAI' ? 1.9 : 1.55);
+        const peak = style === 'ARCADE' ? 0.16 : style === 'SANTAI' ? 0.22 : 0.24;
+
+        osc.frequency.setValueAtTime(freq, time);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(peak, time + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(out);
+        osc.start(time);
+        osc.stop(time + dur + 0.02);
+
+        // Bright octave bell shimmer on CERIA & ARCADE
+        if (style !== 'SANTAI') {
+          const chime = ctx.createOscillator();
+          const chimeGain = ctx.createGain();
+          chime.type = 'sine';
+          chime.frequency.setValueAtTime(freq * 2, time);
+          chimeGain.gain.setValueAtTime(0.001, time);
+          chimeGain.gain.linearRampToValueAtTime(0.055, time + 0.01);
+          chimeGain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 1.15);
+          chime.connect(chimeGain);
+          chimeGain.connect(out);
+          chime.start(time);
+          chime.stop(time + stepDur * 1.2);
+        }
+      }
+
+      // 2. Sparkling Broken-Chord Arpeggio
+      const shouldArp = style === 'SANTAI' ? stepInBar % 4 === 0 : stepInBar % 2 === 0;
+      if (shouldArp) {
+        const chord = track.arps[barIdx];
+        const arpMidi = chord[Math.floor(stepInBar / 2) % chord.length];
+        const arpOsc = ctx.createOscillator();
+        const arpGain = ctx.createGain();
+
+        arpOsc.type = style === 'ARCADE' ? 'triangle' : 'sine';
+        arpOsc.frequency.setValueAtTime(midiToFreq(arpMidi), time);
+        const arpDur = stepDur * (style === 'SANTAI' ? 2.4 : 1.25);
+        const arpPeak = style === 'SANTAI' ? 0.08 : 0.095;
+
+        arpGain.gain.setValueAtTime(0.001, time);
+        arpGain.gain.linearRampToValueAtTime(arpPeak, time + 0.01);
+        arpGain.gain.exponentialRampToValueAtTime(0.001, time + arpDur);
+
+        arpOsc.connect(arpGain);
+        arpGain.connect(out);
+        arpOsc.start(time);
+        arpOsc.stop(time + arpDur + 0.02);
+      }
+
+      // 3. Bouncy Octave Bassline
+      const bassMidi = track.bass[step % track.bass.length];
+      if (bassMidi > 0) {
+        const bassOsc = ctx.createOscillator();
+        const bassFilter = ctx.createBiquadFilter();
+        const bassGain = ctx.createGain();
+
+        bassOsc.type = style === 'SANTAI' ? 'sine' : 'triangle';
+        bassOsc.frequency.setValueAtTime(midiToFreq(bassMidi), time);
+
+        bassFilter.type = 'lowpass';
+        bassFilter.frequency.setValueAtTime(520, time);
+
+        const bassDur = stepDur * 1.45;
+        bassGain.gain.setValueAtTime(0.001, time);
+        bassGain.gain.linearRampToValueAtTime(0.26, time + 0.012);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, time + bassDur);
+
+        bassOsc.connect(bassFilter);
+        bassFilter.connect(bassGain);
+        bassGain.connect(out);
+        bassOsc.start(time);
+        bassOsc.stop(time + bassDur + 0.02);
+      }
+
+      // 4. Light Crisp Adventure Percussion
+      if (style !== 'SANTAI' || stepInBar % 4 === 0) {
+        // Warm punchy kick on beats 1 & 3 (and syncopated bounce on 10)
+        if (stepInBar === 0 || stepInBar === 8 || (style === 'CERIA' && stepInBar === 10)) {
+          const kickOsc = ctx.createOscillator();
+          const kickGain = ctx.createGain();
+          kickOsc.type = 'sine';
+          kickOsc.frequency.setValueAtTime(125, time);
+          kickOsc.frequency.exponentialRampToValueAtTime(46, time + 0.085);
+          kickGain.gain.setValueAtTime(0.24, time);
+          kickGain.gain.exponentialRampToValueAtTime(0.001, time + 0.095);
+          kickOsc.connect(kickGain);
+          kickGain.connect(out);
+          kickOsc.start(time);
+          kickOsc.stop(time + 0.1);
+        }
+
+        // Crisp clap/snare brush on beats 2 & 4
+        if ((stepInBar === 4 || stepInBar === 12) && this.noiseBuffer && style !== 'SANTAI') {
+          const snare = ctx.createBufferSource();
+          const hp = ctx.createBiquadFilter();
+          const snareGain = ctx.createGain();
+          snare.buffer = this.noiseBuffer;
+          hp.type = 'bandpass';
+          hp.frequency.setValueAtTime(2100, time);
+          hp.Q.setValueAtTime(1.1, time);
+          snareGain.gain.setValueAtTime(0.09, time);
+          snareGain.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
+          snare.connect(hp);
+          hp.connect(snareGain);
+          snareGain.connect(out);
+          snare.start(time);
+          snare.stop(time + 0.075);
+        }
+
+        // Light off-beat hi-hat shaker
+        if (stepInBar % 2 === 1 && this.noiseBuffer && style !== 'SANTAI') {
+          const hat = ctx.createBufferSource();
+          const hp = ctx.createBiquadFilter();
+          const hatGain = ctx.createGain();
+          hat.buffer = this.noiseBuffer;
+          hp.type = 'highpass';
+          hp.frequency.setValueAtTime(6200, time);
+          const isAccentHat = stepInBar % 4 === 2;
+          hatGain.gain.setValueAtTime(isAccentHat ? 0.045 : 0.025, time);
+          hatGain.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
+          hat.connect(hp);
+          hp.connect(hatGain);
+          hatGain.connect(out);
+          hat.start(time);
+          hat.stop(time + 0.035);
+        }
       }
     } catch {
       // Ignore silent audio errors
@@ -516,6 +789,34 @@ class SoundSystem {
       osc.stop(now + 0.2);
 
       this.synthesizeRobotSyllable(ctx, now + 0.02, 400, 560, 0.08, 600, 1850, 0.09, 'sawtooth');
+    });
+  }
+
+  public playSurprise() {
+    this.withCtx((ctx) => {
+      const notes = [523.25, 659.25, 783.99, 987.77, 1318.51];
+      const now = ctx.currentTime;
+
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + idx * 0.055;
+
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.18, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+
+        osc.connect(gain);
+        gain.connect(this.getSfxOut(ctx));
+
+        osc.start(start);
+        osc.stop(start + 0.3);
+      });
+
+      this.synthesizeRobotSyllable(ctx, now + 0.04, 520, 880, 0.14, 720, 2300, 0.13, 'sawtooth');
     });
   }
 
