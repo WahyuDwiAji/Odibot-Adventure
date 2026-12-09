@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ALL_LEVELS, ZONES } from '../data/levels';
 import {
   CP_ATP_ITEMS,
@@ -32,7 +32,6 @@ import {
   GraduationCap,
   BookOpen,
 } from 'lucide-react';
-import { getQuizForZone } from '../data/quizzes';
 
 interface LevelSelectModalProps {
   currentLevelId: string;
@@ -85,6 +84,14 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   const [selectedStage, setSelectedStage] = useState<EducationStage>(initialStage);
   const [selectedAtpFilter, setSelectedAtpFilter] = useState<string>('ALL');
   const [selectedDifficulty, setSelectedDifficulty] = useState<DifficultyLevel | 'ALL'>('ALL');
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const stageMeta = EDUCATION_STAGE_META[selectedStage];
 
@@ -176,7 +183,12 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Peta Misi SD SMP SMA"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-sm animate-in fade-in duration-150"
+    >
       <div className="game-panel relative w-full max-w-5xl border border-slate-700/85 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[93dvh]">
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-800/90 bg-slate-950/85 gap-2 shrink-0">
@@ -209,6 +221,8 @@ export const LevelSelectModal: React.FC<LevelSelectModalProps> = ({
               </button>
             )}
             <button
+              type="button"
+              aria-label="Tutup peta misi"
               onClick={() => {
                 sounds.playClick();
                 onClose();

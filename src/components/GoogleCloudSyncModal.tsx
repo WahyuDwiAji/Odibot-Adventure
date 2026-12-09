@@ -11,6 +11,15 @@ import {
 } from '../services/leaderboardService';
 import { sounds } from '../utils/audio';
 import { TOTAL_LEVELS_COUNT } from '../data/constants';
+import { getTotalStarsFromProgress } from '../data/shopItems';
+import {
+  claimDailyQuestReward,
+  computePilotXp,
+  DailyQuestId,
+  getDailyQuestStatuses,
+  getPilotLevelInfo,
+} from '../utils/gamification';
+import { syncProgressIfSignedIn } from '../services/cloudSyncLoader';
 import { OdibotModeIcon } from './OdibotIcons';
 import {
   X,
@@ -24,6 +33,10 @@ import {
   Lock,
   Cloud,
   User,
+  Flame,
+  Gift,
+  Target,
+  Zap,
 } from 'lucide-react';
 
 interface GoogleCloudSyncModalProps {
@@ -52,12 +65,25 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
   const [importCodeInput, setImportCodeInput] = useState('');
   const [showImportBox, setShowImportBox] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [questRefreshTick, setQuestRefreshTick] = useState(0);
 
   const user = progress.userProfile;
   const totalCompleted = Object.keys(progress.completedLevels).length;
-  const totalStars = Object.values(progress.completedLevels).reduce(
-    (acc, lvl) => acc + (lvl.stars || 0),
-    0
+  const totalStars = useMemo(() => getTotalStarsFromProgress(progress), [progress]);
+
+  const pilotXp = useMemo(() => computePilotXp(progress), [progress]);
+  const pilotLevelInfo = useMemo(() => getPilotLevelInfo(pilotXp), [pilotXp]);
+  const dailyQuests = useMemo(() => {
+    void questRefreshTick;
+    void progress;
+    return getDailyQuestStatuses();
+  }, [questRefreshTick, progress]);
+
+  const winStreak = progress.stats?.winStreak || 0;
+  const bestWinStreak = Math.max(winStreak, progress.stats?.bestWinStreak || 0);
+  const bonusObjectivesCleared = Math.max(
+    Object.values(progress.completedBonusLevels || {}).filter(Boolean).length,
+    progress.stats?.bonusObjectivesCleared || 0
   );
 
   const badgeStatuses = useMemo(() => getBadgeStatuses(progress), [progress]);
@@ -71,6 +97,27 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
     if (badgeFilter === 'LOCKED') return badgeStatuses.filter((b) => !b.unlocked);
     return badgeStatuses;
   }, [badgeStatuses, badgeFilter]);
+
+  const handleClaimQuest = (questId: DailyQuestId) => {
+    const claimed = claimDailyQuestReward(questId, progress);
+    if (!claimed) return;
+    const { unlockedBadges } = syncUnlockedBadges(claimed.updatedProgress);
+    const finalProgress: UserProgress = {
+      ...claimed.updatedProgress,
+      unlockedBadges,
+    };
+    sounds.playAllStarsComplete();
+    onUpdateProgress(finalProgress);
+    try {
+      localStorage.setItem('kodibot_progress', JSON.stringify(finalProgress));
+    } catch {}
+    void syncProgressIfSignedIn(finalProgress);
+    setQuestRefreshTick((t) => t + 1);
+    setSyncSuccessMessage(
+      `Hadiah "${claimed.quest.titleId}" diklaim: +${claimed.quest.rewardXp} XP & +${claimed.quest.rewardStars}★!`
+    );
+    setTimeout(() => setSyncSuccessMessage(null), 3500);
+  };
 
   // Real Firebase Google Sign-In
   const handleGooglePopupSignIn = async () => {
@@ -353,12 +400,12 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                         {user ? user.displayName : 'Penjelajah Odibot'}
                       </span>
                       {user ? (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-medium flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
                           Tersambung
                         </span>
                       ) : (
-                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 border border-slate-700 font-medium">
+                        <span className="text-[11px] text-slate-400 font-medium">
                           Penyimpanan Lokal
                         </span>
                       )}
@@ -397,6 +444,63 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                 )}
               </div>
 
+              {/* Pilot Level, XP & Streak Card */}
+              <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-slate-950 via-slate-900 to-cyan-950/30 border border-cyan-500/35 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center font-display font-black text-base text-slate-950 shadow-md shrink-0"
+                      style={{ backgroundColor: pilotLevelInfo.accentHex }}
+                    >
+                      {pilotLevelInfo.level}
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-300/90">
+                        Level Pilot &amp; Pangkat
+                      </div>
+                      <div className="text-sm font-bold text-white font-display">
+                        Lv.{pilotLevelInfo.level} · {pilotLevelInfo.rankId}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 block">Kombo Menang</span>
+                      <span className="font-bold text-orange-300 inline-flex items-center gap-1">
+                        <Flame className="w-3.5 h-3.5 text-orange-400" />
+                        {winStreak}× <span className="text-slate-500 font-normal">(Maks {bestWinStreak}×)</span>
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-slate-400 block">Total XP</span>
+                      <span className="font-extrabold text-emerald-300 inline-flex items-center gap-1">
+                        <Zap className="w-3.5 h-3.5 text-cyan-300" />
+                        {pilotLevelInfo.totalXp} XP
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <div className="h-2.5 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 transition-all duration-500"
+                      style={{ width: `${Math.max(4, pilotLevelInfo.progressPercent)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
+                    <span>
+                      {pilotLevelInfo.xpIntoLevel} / {pilotLevelInfo.xpNeededForNext} XP ke Level{' '}
+                      {pilotLevelInfo.level + 1}
+                    </span>
+                    <span className="text-emerald-300/90 inline-flex items-center gap-1">
+                      <Target className="w-3 h-3" />
+                      {bonusObjectivesCleared} Target Bonus
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               {/* 4-Column Progress Summary Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
                 <div className="p-2.5 sm:p-3 rounded-xl bg-slate-950/60 border border-slate-800">
@@ -426,6 +530,79 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                     <BadgeIcon name="Zap" className="w-4 h-4" />
                     {formatDurationMs(progress.stats?.fastestMissionMs)}
                   </span>
+                </div>
+              </div>
+
+              {/* Daily Quests Panel */}
+              <div className="p-3.5 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                    <Gift className="w-4 h-4 text-emerald-400" />
+                    <span>Misi Target Harian</span>
+                  </h3>
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    {dailyQuests.filter((q) => q.completed).length}/{dailyQuests.length} Selesai Hari Ini
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {dailyQuests.map((q) => {
+                    const pct = Math.min(100, Math.round((q.current / q.target) * 100));
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-2.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                          q.claimed
+                            ? 'bg-emerald-950/25 border-emerald-500/30 opacity-80'
+                            : q.completed
+                            ? 'bg-emerald-950/45 border-emerald-400/60'
+                            : 'bg-slate-900/75 border-slate-800'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white truncate">
+                              {q.titleId}
+                            </span>
+                            <span className="font-mono text-[11px] font-bold text-cyan-300 tabular-nums shrink-0">
+                              {q.current}/{q.target}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 leading-snug">{q.descId}</p>
+                          <div className="h-1.5 w-full rounded-full bg-slate-950 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                q.completed ? 'bg-emerald-400' : 'bg-cyan-500'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <span className="font-mono text-[11px] font-bold text-amber-300 tabular-nums">
+                            +{q.rewardXp} XP · +{q.rewardStars}★
+                          </span>
+                          {q.claimed ? (
+                            <span className="text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1 px-2 py-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Diklaim
+                            </span>
+                          ) : q.completed ? (
+                            <button
+                              type="button"
+                              onClick={() => handleClaimQuest(q.id)}
+                              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 text-slate-950 font-extrabold text-[11px] transition-all active:scale-95 cursor-pointer"
+                            >
+                              Klaim Hadiah
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-500 font-medium px-2 py-1">
+                              Berlangsung
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -573,8 +750,8 @@ export const GoogleCloudSyncModal: React.FC<GoogleCloudSyncModalProps> = ({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-white text-sm truncate">{user.displayName}</span>
-                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-medium flex items-center gap-1 shrink-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-semibold shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
                             Tersambung
                           </span>
                         </div>

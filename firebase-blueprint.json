@@ -37,11 +37,11 @@
         },
         "completedMissions": {
           "type": "integer",
-          "description": "Total unique missions completed (0 to 80)."
+          "description": "Total unique missions completed (0 to 150)."
         },
         "totalStars": {
           "type": "integer",
-          "description": "Total efficiency stars earned (0 to 240)."
+          "description": "Total efficiency stars earned (0 to 450)."
         },
         "updatedAt": {
           "type": "string",
@@ -91,7 +91,7 @@
         },
         "spentStars": {
           "type": "integer",
-          "description": "Total stars spent in Odibot Star Exchange Shop (0 to 240)."
+          "description": "Total stars spent in Odibot Star Exchange Shop (0 to 600 including quest bonus stars)."
         },
         "unlockedShopItems": {
           "type": "array",
@@ -114,6 +114,10 @@
           "type": "object",
           "description": "Map of levelId -> { stars, bestBlockCount }."
         },
+        "completedBonusLevels": {
+          "type": "object",
+          "description": "Map of levelId -> true for missions whose optional bonus objective was cleared."
+        },
         "unlockedBadges": {
           "type": "object",
           "description": "Map of badgeId -> ISO timestamp string."
@@ -129,7 +133,7 @@
         },
         "stats": {
           "type": "object",
-          "description": "Gameplay metrics including fastDebugSolves, totalPerfectRuns, fastestMissionMs, fastestLevelTitle."
+          "description": "Gameplay & gamification metrics including fastDebugSolves, totalPerfectRuns, fastestMissionMs, fastestLevelTitle, bonusXp, bonusStars, bonusObjectivesCleared, winStreak, bestWinStreak, and firstTrySolves."
         },
         "updatedAt": {
           "type": "string",
@@ -189,7 +193,7 @@
         },
         "levelIds": {
           "type": "array",
-          "description": "Assigned level IDs (1 to 40 items)."
+          "description": "Assigned level IDs (1 to 60 items)."
         },
         "status": {
           "type": "string",

@@ -6,7 +6,12 @@ import { sounds } from '../utils/audio';
 import { UiLanguage } from '../utils/settings';
 import { getUiText } from '../utils/i18n';
 import { BonusObjectiveDefinition, getBonusObjectiveText } from '../utils/bonusObjectives';
-import { ArrowRight, Radio, Sparkles, Star, Gem, X, Target } from 'lucide-react';
+import {
+  CURRICULUM_FASE_META,
+  EDUCATION_STAGE_META,
+  getLevelCurriculumInfo,
+} from '../data/curriculumCpAtp';
+import { ArrowRight, Radio, Sparkles, Star, Gem, X, Target, GraduationCap } from 'lucide-react';
 
 interface MissionBriefingModalProps {
   level: LevelDefinition;
@@ -36,6 +41,9 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
     () => ZONES.find((z) => z.id === level.zoneId),
     [level.zoneId]
   );
+  const currInfo = useMemo(() => getLevelCurriculumInfo(level.id), [level.id]);
+  const stageMeta = EDUCATION_STAGE_META[currInfo.stage];
+  const faseMeta = CURRICULUM_FASE_META[currInfo.fase];
 
   const mechanicHighlights = useMemo(() => {
     const features: string[] = [];
@@ -201,6 +209,23 @@ export const MissionBriefingModal: React.FC<MissionBriefingModalProps> = ({
           {/* Story Transmission */}
           <div className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs sm:text-sm text-slate-200 leading-relaxed">
             {level.storyIntro}
+          </div>
+
+          {/* Curriculum Stage & CP/ATP Alignment */}
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-800/90 text-xs flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-1.5 font-semibold">
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: stageMeta.accentHex }} />
+              <span style={{ color: stageMeta.accentHex }}>
+                Jenjang {stageMeta.shortLabel} ({currInfo.jenjangLabel})
+              </span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-cyan-300 font-mono">{faseMeta.label} · {currInfo.atpCode}</span>
+              <span className="text-slate-600" aria-hidden="true">·</span>
+              <span className="text-slate-300">{currInfo.elemen}</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-snug">
+              {currInfo.tujuanPembelajaran}
+            </p>
           </div>
 
           {/* Mission Objectives & Mechanics */}

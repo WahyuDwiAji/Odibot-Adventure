@@ -232,10 +232,12 @@ export function getShopItemById(id?: ShopItemId | string): RobotShopItem | undef
 }
 
 export function getTotalStarsFromProgress(progress: UserProgress): number {
-  return Object.values(progress.completedLevels || {}).reduce(
+  const missionStars = Object.values(progress.completedLevels || {}).reduce(
     (acc, lvl) => acc + Math.max(0, Math.min(3, lvl?.stars || 0)),
     0
   );
+  const questBonusStars = Math.max(0, Math.min(150, progress.stats?.bonusStars || 0));
+  return missionStars + questBonusStars;
 }
 
 export function getAvailableStars(totalStars: number, spentStars = 0): number {

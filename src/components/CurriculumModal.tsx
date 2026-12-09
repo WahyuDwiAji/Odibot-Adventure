@@ -32,6 +32,7 @@ import { ALL_LEVELS, ZONES } from '../data/levels';
 import { TOTAL_LEVELS_COUNT } from '../data/constants';
 import {
   ClassAssignmentPackage,
+  EducationStage,
   LiveClassroomRoom,
   LiveClassroomStudent,
   UserProgress,
@@ -56,6 +57,7 @@ import { auth } from '../firebase';
 
 interface CurriculumModalProps {
   progress: UserProgress;
+  initialStage?: EducationStage;
   onStartLevelId: (levelId: string) => void;
   onUpdateProgress?: (next: UserProgress) => void;
   onOpenQuiz?: (quizId?: string) => void;
@@ -86,8 +88,15 @@ function saveClassPackages(list: ClassAssignmentPackage[]) {
   } catch {}
 }
 
+function stageToDefaultFase(stage?: EducationStage): CurriculumFase {
+  if (stage === 'SMP') return 'FASE_D';
+  if (stage === 'SMA') return 'FASE_E';
+  return 'FASE_C';
+}
+
 export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   progress,
+  initialStage,
   onStartLevelId,
   onUpdateProgress,
   onOpenQuiz,
@@ -96,7 +105,9 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('CP_ATP');
-  const [selectedFase, setSelectedFase] = useState<CurriculumFase>('FASE_C');
+  const [selectedFase, setSelectedFase] = useState<CurriculumFase>(() =>
+    stageToDefaultFase(initialStage)
+  );
 
   // Classroom & Report fields
   const [studentName, setStudentName] = useState(
@@ -437,7 +448,7 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-900">
           {activeTab === 'CP_ATP' ? (
             <>
-              {/* Fase Filter (SD Fase B–C · SMP Fase D · SMA Fase E–F) */}
+              {/* Fase Filter (SD Fase C · SMP Fase D · SMA Fase E–F) */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl overflow-x-auto no-scrollbar max-w-full">
                   {ALL_CURRICULUM_FASES.map((fase) => {
@@ -732,7 +743,6 @@ export const CurriculumModal: React.FC<CurriculumModalProps> = ({
                           onChange={(e) => setSelectedFase(e.target.value as CurriculumFase)}
                           className="w-full min-h-[38px] px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-cyan-500"
                         >
-                          <option value="FASE_B">SD Fase B (Kelas 3–4)</option>
                           <option value="FASE_C">SD Fase C (Kelas 5–6)</option>
                           <option value="FASE_D">SMP Fase D (Kelas 7–9)</option>
                           <option value="FASE_E">SMA/SMK Fase E (Kelas 10)</option>

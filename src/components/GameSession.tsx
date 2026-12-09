@@ -10,11 +10,19 @@ import {
   BlockCommand,
   CommandType,
   Direction,
+  EducationStage,
   ExecutionStep,
   LevelDefinition,
   TileData,
   UserProgress,
 } from '../types/game';
+import {
+  CURRICULUM_FASE_META,
+  EDUCATION_STAGE_META,
+  getLevelCurriculumInfo,
+  getLevelsForStage,
+  getStageForLevelId,
+} from '../data/curriculumCpAtp';
 import { computeGhostPath, runSimulation, SimulationResult } from '../utils/simulation';
 import { countTotalBlocks, blocksToPython, getLevelThresholds } from '../utils/codeConverter';
 import { sounds } from '../utils/audio';
@@ -54,6 +62,12 @@ import {
   getSandboxMapSignature,
   markSandboxSignatureVerified,
 } from '../utils/sandboxStorage';
+import {
+  calculateVictoryXpGain,
+  computePilotXp,
+  recordQuestProgressFromVictory,
+  VictoryXpGain,
+} from '../utils/gamification';
 
 import { IsometricCanvas } from './IsometricCanvas';
 import { BlockWorkspace } from './BlockWorkspace';
@@ -226,6 +240,8 @@ function saveLevelDraft(levelId: string, prog: ProgramSnapshot): void {
 interface GameSessionProps {
   progress: UserProgress;
   setProgress: React.Dispatch<React.SetStateAction<UserProgress>>;
+  activeStage?: EducationStage;
+  onSelectStage?: (stage: EducationStage) => void;
   isMuted: boolean;
   onToggleMute: () => void;
   onBackToTitle: () => void;
@@ -268,6 +284,8 @@ const ModalFallback = () => (
 export const GameSession: React.FC<GameSessionProps> = ({
   progress,
   setProgress,
+  activeStage = 'SD',
+  onSelectStage,
   isMuted,
   onToggleMute,
   onBackToTitle,
@@ -306,14 +324,20 @@ export const GameSession: React.FC<GameSessionProps> = ({
   );
   const [bonusAchievedThisRun, setBonusAchievedThisRun] = useState(false);
 
-  // Level runtime state
-  const [tiles, setTiles] = useState<TileData[][]>([]);
+  // Level runtime state (pre-populated from initial level so Frame 1 renders cleanly)
+  const [tiles, setTiles] = useState<TileData[][]>(() => cloneLevelTiles(ALL_LEVELS[0].tiles));
   const [robotState, setRobotState] = useState<{
     x: number;
     y: number;
     height: number;
     dir: Direction;
-  }>({ x: 0, y: 0, height: 0, dir: 'EAST' });
+  }>(() => ({
+    x: ALL_LEVELS[0].startPos.x,
+    y: ALL_LEVELS[0].startPos.y,
+    height:
+      ALL_LEVELS[0].tiles[ALL_LEVELS[0].startPos.y]?.[ALL_LEVELS[0].startPos.x]?.height || 0,
+    dir: ALL_LEVELS[0].startDir,
+  }));
   const [crystalsCollected, setCrystalsCollected] = useState(0);
   const [crystalAnimTick, setCrystalAnimTick] = useState(0);
   const prevCrystalsRef = useRef(0);
@@ -437,11 +461,15 @@ export const GameSession: React.FC<GameSessionProps> = ({
   const [showVictoryModal, setShowVictoryModal] = useState(false);
   const [starsEarned, setStarsEarned] = useState(0);
   const [newlyUnlockedBadges, setNewlyUnlockedBadges] = useState<AchievementBadgeStatus[]>([]);
+  const [lastVictoryXpGain, setLastVictoryXpGain] = useState<VictoryXpGain | null>(null);
+  const [lastVictoryPrevXp, setLastVictoryPrevXp] = useState(0);
+  const [lastVictoryNewXp, setLastVictoryNewXp] = useState(0);
+  const [lastVictoryWinStreak, setLastVictoryWinStreak] = useState(0);
 
   // In-session Modals
-  const [showLevelSelect, setShowLevelSelect] = useState(false);
+  const [showLevelSelect, setShowLevelSelect] = useState(() => launchMode === 'LEVEL_SELECT');
   const [showHintModal, setShowHintModal] = useState(false);
-  const [showSandbox, setShowSandbox] = useState(false);
+  const [showSandbox, setShowSandbox] = useState(() => launchMode === 'SANDBOX');
   const [showLevelTips, setShowLevelTips] = useState(false);
   const [showMissionBriefing, setShowMissionBriefing] = useState(false);
   const [levelFailureCount, setLevelFailureCount] = useState(0);
@@ -561,6 +589,26 @@ export const GameSession: React.FC<GameSessionProps> = ({
       setLastFailureReason(reason);
     }
 
+    if (
+      !currentLevel.id.startsWith('sandbox-') &&
+      !currentLevel.id.startsWith('community-') &&
+      (progressRef.current.stats?.winStreak || 0) > 0
+    ) {
+      const prev = progressRef.current;
+      const updated: UserProgress = {
+        ...prev,
+        stats: {
+          ...(prev.stats || {}),
+          winStreak: 0,
+        },
+      };
+      progressRef.current = updated;
+      setProgress(updated);
+      try {
+        localStorage.setItem('kodibot_progress', JSON.stringify(updated));
+      } catch {}
+    }
+
     if (next === 3) {
       if (tipsAutoOpenTimerRef.current) {
         clearTimeout(tipsAutoOpenTimerRef.current);
@@ -570,7 +618,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
         tipsAutoOpenTimerRef.current = null;
       }, 480);
     }
-  }, []);
+  }, [currentLevel.id, setProgress]);
 
   const triggerVictorySequence = useCallback(() => {
     if (victoryModalTimerRef.current) {
@@ -674,6 +722,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
       }
     }
     setNewlyUnlockedBadges([]);
+    setLastVictoryXpGain(null);
+    setLastVictoryPrevXp(0);
+    setLastVictoryNewXp(0);
+    setLastVictoryWinStreak(0);
     setSimulationErrorMessage(null);
     setErrorTileCoord(null);
     setErrorBlockId(null);
@@ -832,9 +884,11 @@ export const GameSession: React.FC<GameSessionProps> = ({
       setShowLevelSelect(false);
     } else {
       const completed = progressRef.current.completedLevels || {};
+      const stagePool = getLevelsForStage(activeStage);
       const resumeLevel =
+        stagePool.find((l) => !completed[l.id]) ||
+        stagePool[0] ||
         ALL_LEVELS.find((l) => !completed[l.id]) ||
-        ALL_LEVELS.find((l) => l.id === progressRef.current.currentLevelId) ||
         ALL_LEVELS[0];
       const alreadyCleanOnTarget =
         currentLevel.id === resumeLevel.id &&
@@ -856,6 +910,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     launchMode,
     launchNonce,
     launchTargetLevelId,
+    activeStage,
     loadLevel,
     currentLevel.id,
     tiles.length,
@@ -938,6 +993,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
     setShowVictoryModal(false);
     setBonusAchievedThisRun(false);
     setNewlyUnlockedBadges([]);
+    setLastVictoryXpGain(null);
+    setLastVictoryPrevXp(0);
+    setLastVictoryNewXp(0);
+    setLastVictoryWinStreak(0);
     setSimulationErrorMessage(null);
     setErrorTileCoord(null);
     setErrorBlockId(null);
@@ -1087,11 +1146,6 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
   const recordLevelVictory = useCallback(
     (stars: number, blockCountUsed: number, bonusAchieved = false) => {
-      if (currentLevel.id.startsWith('daily-')) {
-        recordDailyCompletion(getTodayDateKey(), stars);
-        onDailyChallengeCompleted?.();
-        return;
-      }
       if (currentLevel.id.startsWith('sandbox-')) {
         const sig = getSandboxMapSignature({
           gridSize: currentLevel.gridWidth,
@@ -1107,6 +1161,56 @@ export const GameSession: React.FC<GameSessionProps> = ({
       }
 
       const prev = progressRef.current;
+      const prevXp = computePilotXp(prev);
+      const isFirstTry = levelAttemptsRef.current <= 1;
+      const nextWinStreak = (prev.stats?.winStreak || 0) + 1;
+      const nextBestWinStreak = Math.max(prev.stats?.bestWinStreak || 0, nextWinStreak);
+
+      if (currentLevel.id.startsWith('daily-')) {
+        recordDailyCompletion(getTodayDateKey(), stars);
+        recordQuestProgressFromVictory({ stars, bonusAchieved });
+
+        const xpGain = calculateVictoryXpGain({
+          isDaily: true,
+          isFirstClear: true,
+          newStarsDelta: 0,
+          bonusAchievedNew: bonusAchieved,
+          isFirstTry,
+          winStreak: nextWinStreak,
+        });
+
+        const candidate: UserProgress = {
+          ...prev,
+          stats: {
+            ...(prev.stats || {}),
+            bonusXp: Math.min(200000, (prev.stats?.bonusXp || 0) + xpGain.bonusXpToPersist),
+            bonusObjectivesCleared:
+              (prev.stats?.bonusObjectivesCleared || 0) + (bonusAchieved ? 1 : 0),
+            winStreak: nextWinStreak,
+            bestWinStreak: nextBestWinStreak,
+            firstTrySolves: (prev.stats?.firstTrySolves || 0) + (isFirstTry ? 1 : 0),
+          },
+        };
+        const { unlockedBadges, newlyUnlocked } = syncUnlockedBadges(candidate);
+        const updated: UserProgress = { ...candidate, unlockedBadges };
+        const newXp = computePilotXp(updated);
+
+        progressRef.current = updated;
+        setProgress(updated);
+        setNewlyUnlockedBadges(newlyUnlocked);
+        setLastVictoryXpGain(xpGain);
+        setLastVictoryPrevXp(prevXp);
+        setLastVictoryNewXp(newXp);
+        setLastVictoryWinStreak(nextWinStreak);
+
+        try {
+          localStorage.setItem('kodibot_progress', JSON.stringify(updated));
+        } catch {}
+        void syncProgressIfSignedIn(updated);
+        onDailyChallengeCompleted?.();
+        return;
+      }
+
       const elapsedMs = Math.max(
         500,
         Math.min(3600000, Math.round(Date.now() - levelStartTimeRef.current))
@@ -1115,8 +1219,23 @@ export const GameSession: React.FC<GameSessionProps> = ({
         Boolean(currentLevel.isDebuggingChallenge) &&
         (elapsedMs <= 30000 || levelAttemptsRef.current <= 2 || stars === 3);
 
+      const isFirstClear = !prev.completedLevels[currentLevel.id];
       const prevStars = prev.completedLevels[currentLevel.id]?.stars || 0;
+      const newStarsDelta = Math.max(0, stars - prevStars);
       const bestBlocks = prev.completedLevels[currentLevel.id]?.bestBlockCount || 999;
+      const bonusAlreadyCleared = Boolean(prev.completedBonusLevels?.[currentLevel.id]);
+      const bonusAchievedNew = bonusAchieved && !bonusAlreadyCleared;
+
+      recordQuestProgressFromVictory({ stars, bonusAchieved });
+
+      const xpGain = calculateVictoryXpGain({
+        isDaily: false,
+        isFirstClear,
+        newStarsDelta,
+        bonusAchievedNew,
+        isFirstTry,
+        winStreak: nextWinStreak,
+      });
 
       const prevFastest = prev.stats?.fastestMissionMs;
       const isNewPersonalBest =
@@ -1135,6 +1254,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
           ? { ...(prev.completedBonusLevels || {}), [currentLevel.id]: true }
           : prev.completedBonusLevels,
         stats: {
+          ...(prev.stats || {}),
           fastDebugSolves:
             (prev.stats?.fastDebugSolves || 0) + (isFastDebug ? 1 : 0),
           totalPerfectRuns:
@@ -1143,6 +1263,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
           fastestLevelTitle: isNewPersonalBest
             ? currentLevel.title
             : prev.stats?.fastestLevelTitle,
+          bonusXp: Math.min(200000, (prev.stats?.bonusXp || 0) + xpGain.bonusXpToPersist),
+          bonusStars: prev.stats?.bonusStars || 0,
+          bonusObjectivesCleared:
+            (prev.stats?.bonusObjectivesCleared || 0) + (bonusAchievedNew ? 1 : 0),
+          winStreak: nextWinStreak,
+          bestWinStreak: nextBestWinStreak,
+          firstTrySolves:
+            (prev.stats?.firstTrySolves || 0) + (isFirstTry && isFirstClear ? 1 : 0),
         },
       };
 
@@ -1151,10 +1279,15 @@ export const GameSession: React.FC<GameSessionProps> = ({
         ...candidate,
         unlockedBadges,
       };
+      const newXp = computePilotXp(updated);
 
       progressRef.current = updated;
       setProgress(updated);
       setNewlyUnlockedBadges(newlyUnlocked);
+      setLastVictoryXpGain(xpGain);
+      setLastVictoryPrevXp(prevXp);
+      setLastVictoryNewXp(newXp);
+      setLastVictoryWinStreak(nextWinStreak);
 
       try {
         localStorage.setItem('kodibot_progress', JSON.stringify(updated));
@@ -2012,15 +2145,22 @@ export const GameSession: React.FC<GameSessionProps> = ({
     processNextStepRef.current(currentSimResultRef.current, runId);
   }, [isVictory]);
 
-  const hasNextLevel = useMemo(() => {
-    const currentIdx = ALL_LEVELS.findIndex((l) => l.id === currentLevel.id);
-    return currentIdx !== -1 && currentIdx + 1 < ALL_LEVELS.length;
+  const currentStageLevels = useMemo(() => {
+    if (currentLevel.id.startsWith('sandbox-') || currentLevel.id.startsWith('daily-') || currentLevel.id.startsWith('community-')) {
+      return ALL_LEVELS;
+    }
+    return getLevelsForStage(getStageForLevelId(currentLevel.id));
   }, [currentLevel.id]);
 
+  const hasNextLevel = useMemo(() => {
+    const currentIdx = currentStageLevels.findIndex((l) => l.id === currentLevel.id);
+    return currentIdx !== -1 && currentIdx + 1 < currentStageLevels.length;
+  }, [currentLevel.id, currentStageLevels]);
+
   const handleNextLevel = () => {
-    const currentIdx = ALL_LEVELS.findIndex((l) => l.id === currentLevel.id);
-    if (currentIdx !== -1 && currentIdx + 1 < ALL_LEVELS.length) {
-      loadLevel(ALL_LEVELS[currentIdx + 1]);
+    const currentIdx = currentStageLevels.findIndex((l) => l.id === currentLevel.id);
+    if (currentIdx !== -1 && currentIdx + 1 < currentStageLevels.length) {
+      loadLevel(currentStageLevels[currentIdx + 1]);
     } else {
       setIsVictory(false);
       setShowVictoryModal(false);
@@ -2092,16 +2232,23 @@ export const GameSession: React.FC<GameSessionProps> = ({
     [currentLevel]
   );
 
-  const anyModalOpen =
-    showWalkthrough ||
-    activeFeatureGuides.length > 0 ||
+  const anyBlockingModal =
     Boolean(interactiveTutorialContext) ||
     showLevelTips ||
     showLevelSelect ||
     showHintModal ||
     showSandbox ||
+    showMissionBriefing ||
     externalModalOpen ||
     isVictory;
+
+  const anyModalOpen =
+    showWalkthrough ||
+    activeFeatureGuides.length > 0 ||
+    anyBlockingModal;
+
+  const anyModalOpenRef = useRef(anyModalOpen);
+  anyModalOpenRef.current = anyModalOpen;
 
   // Launch interactive walkthrough automatically on first mission entry
   useEffect(() => {
@@ -2109,7 +2256,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
       return;
     }
     const timer = setTimeout(() => {
-      setShowWalkthrough(true);
+      if (!anyModalOpenRef.current) {
+        setShowWalkthrough(true);
+      }
     }, 220);
     return () => clearTimeout(timer);
   }, [walkthroughDone, anyModalOpen]);
@@ -2135,7 +2284,9 @@ export const GameSession: React.FC<GameSessionProps> = ({
     if (unseen.length === 0) return;
 
     const timer = setTimeout(() => {
-      setActiveFeatureGuides(unseen);
+      if (!anyModalOpenRef.current) {
+        setActiveFeatureGuides(unseen);
+      }
     }, 260);
     return () => clearTimeout(timer);
   }, [walkthroughDone, anyModalOpen, levelFeatureGuides, seenFeatures]);
@@ -2224,6 +2375,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
       if (e.code === 'Escape') {
         if (interactiveTutorialContext) handleCloseInteractiveTutorial();
+        else if (showMissionBriefing) setShowMissionBriefing(false);
         else if (showLevelTips) setShowLevelTips(false);
         else if (showLevelSelect) setShowLevelSelect(false);
         else if (showHintModal) setShowHintModal(false);
@@ -2286,6 +2438,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
     handleManualAction,
     interactiveTutorialContext,
     handleCloseInteractiveTutorial,
+    showMissionBriefing,
     showLevelTips,
     showLevelSelect,
     showHintModal,
@@ -2346,6 +2499,14 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
   const isNeonTheme = uiTheme === 'neon';
   const activeBiome = getSectorBiome(currentLevel.zoneId);
+  const currentCurriculumInfo = useMemo(
+    () => getLevelCurriculumInfo(currentLevel.id),
+    [currentLevel.id]
+  );
+  const isOfficialMission =
+    !currentLevel.id.startsWith('sandbox-') &&
+    !currentLevel.id.startsWith('daily-') &&
+    !currentLevel.id.startsWith('community-');
 
   return (
     <div
@@ -2383,6 +2544,21 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] sm:text-xs min-w-0">
+              {isOfficialMission && (
+                <>
+                  <span
+                    className="font-bold shrink-0"
+                    style={{ color: EDUCATION_STAGE_META[currentCurriculumInfo.stage].accentHex }}
+                  >
+                    {currentCurriculumInfo.stage} · {CURRICULUM_FASE_META[currentCurriculumInfo.fase].label}
+                  </span>
+                  <span className="text-slate-600 shrink-0" aria-hidden="true">·</span>
+                  <span className="hidden md:inline font-mono text-slate-300 shrink-0">
+                    {currentCurriculumInfo.atpCode}
+                  </span>
+                  <span className="hidden md:inline text-slate-600 shrink-0" aria-hidden="true">·</span>
+                </>
+              )}
               <span className="font-semibold text-cyan-400 truncate">{currentLevel.zoneName}</span>
               <span className="text-slate-600 shrink-0" aria-hidden="true">·</span>
               <span className="text-slate-300 font-mono tabular-nums shrink-0">Lv {currentLevel.levelNumber}</span>
@@ -3281,6 +3457,10 @@ export const GameSession: React.FC<GameSessionProps> = ({
             playerName={progress.userProfile?.displayName || 'Odibot Coder'}
             bonusObjective={currentBonusObjective}
             bonusAchieved={bonusAchievedThisRun}
+            xpGain={lastVictoryXpGain}
+            prevXp={lastVictoryPrevXp}
+            newXp={lastVictoryNewXp}
+            winStreak={lastVictoryWinStreak}
             uiLanguage={uiLanguage}
             onOpenChallenge={
               onOpenCreateChallenge
@@ -3303,7 +3483,12 @@ export const GameSession: React.FC<GameSessionProps> = ({
           <LevelSelectModal
             currentLevelId={currentLevel.id}
             progress={progress}
-            onSelectLevel={(lvl) => loadLevel(lvl)}
+            activeStage={activeStage}
+            onSelectStage={onSelectStage}
+            onSelectLevel={(lvl) => {
+              onSelectStage?.(getStageForLevelId(lvl.id));
+              loadLevel(lvl);
+            }}
             onStartDailyChallenge={() => loadLevel(generateDailyChallengeLevel())}
             onOpenZoneQuiz={(quizId) => {
               setShowLevelSelect(false);
@@ -3370,7 +3555,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
 
       {isVictory && <VictoryParticlesCanvas isActive={isVictory} />}
 
-      {showWalkthrough && (
+      {showWalkthrough && !anyBlockingModal && (
         <MissionWalkthrough
           targets={{
             arenaRef: walkthroughArenaRef,
@@ -3383,7 +3568,7 @@ export const GameSession: React.FC<GameSessionProps> = ({
         />
       )}
 
-      {activeFeatureGuides.length > 0 && (
+      {activeFeatureGuides.length > 0 && !anyBlockingModal && (
         <FeatureGuideOverlay
           guides={activeFeatureGuides}
           targets={{

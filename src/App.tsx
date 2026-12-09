@@ -9,7 +9,15 @@ import {
 } from './data/shopItems';
 import { subscribeCloudAuthSync, syncProgressIfSignedIn } from './services/cloudSyncLoader';
 import { syncStudentProgressToRoom } from './services/classroomService';
-import { QuizScoreRecord, RobotSkinId, ShopItemId, UserProgress, LevelDefinition } from './types/game';
+import {
+  EducationStage,
+  LevelDefinition,
+  QuizScoreRecord,
+  RobotSkinId,
+  ShopItemId,
+  UserProgress,
+} from './types/game';
+import { getStageForLevelId, getStageProgressStats } from './data/curriculumCpAtp';
 import { sounds } from './utils/audio';
 import { getChallengeFromCurrentUrl, PeerChallengePayload } from './utils/challengeShare';
 import {
@@ -38,6 +46,12 @@ import {
   getTodayDateKey,
   loadDailyRecord,
 } from './utils/dailyChallenge';
+import {
+  computePilotXp,
+  getDailyQuestStatuses,
+  getPilotLevelInfo,
+  recordQuestProgressFromQuiz,
+} from './utils/gamification';
 import { TitleScreen } from './components/TitleScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import type { GameLaunchMode } from './components/GameSession';
@@ -127,6 +141,21 @@ export default function App() {
     return defaultProgress;
   });
 
+  const [selectedStage, setSelectedStage] = useState<EducationStage>(() => {
+    try {
+      const saved = localStorage.getItem('odibot_stage_v1');
+      if (saved === 'SD' || saved === 'SMP' || saved === 'SMA') return saved;
+    } catch {}
+    return getStageForLevelId(progress.currentLevelId || 'lvl-1-1');
+  });
+
+  const handleSelectStage = useCallback((stage: EducationStage) => {
+    setSelectedStage(stage);
+    try {
+      localStorage.setItem('odibot_stage_v1', stage);
+    } catch {}
+  }, []);
+
   // Shared Modals (accessible from both TitleScreen and GameSession)
   const [showConceptModal, setShowConceptModal] = useState(false);
   const [showCurriculumModal, setShowCurriculumModal] = useState(false);
@@ -183,12 +212,8 @@ export default function App() {
   }, []);
 
   const totalStars = useMemo(
-    () =>
-      Object.values(progress.completedLevels).reduce(
-        (acc, curr) => acc + (curr?.stars || 0),
-        0
-      ),
-    [progress.completedLevels]
+    () => getTotalStarsFromProgress(progress),
+    [progress]
   );
 
   const completedCount = useMemo(
@@ -200,6 +225,28 @@ export default function App() {
   const unlockedBadgesCount = useMemo(
     () => badgeStatuses.filter((b) => b.unlocked).length,
     [badgeStatuses]
+  );
+
+  const pilotXp = useMemo(
+    () => computePilotXp(progress, dailyRecord.completedDates.length),
+    [progress, dailyRecord.completedDates.length]
+  );
+  const pilotLevelInfo = useMemo(() => getPilotLevelInfo(pilotXp), [pilotXp]);
+  const claimableQuestsCount = useMemo(() => {
+    void progress;
+    void dailyRecord;
+    void showGoogleSyncModal;
+    void screen;
+    return getDailyQuestStatuses().filter((q) => q.completed && !q.claimed).length;
+  }, [progress, dailyRecord, showGoogleSyncModal, screen]);
+
+  const stageProgressMap = useMemo(
+    () => ({
+      SD: getStageProgressStats(progress, 'SD'),
+      SMP: getStageProgressStats(progress, 'SMP'),
+      SMA: getStageProgressStats(progress, 'SMA'),
+    }),
+    [progress]
   );
 
   const launchGame = useCallback((mode: GameLaunchMode, targetLevelId?: string) => {
@@ -232,9 +279,10 @@ export default function App() {
   const handleStartLevelById = useCallback(
     (levelId: string) => {
       setShowCurriculumModal(false);
+      handleSelectStage(getStageForLevelId(levelId));
       launchGame('LEVEL_ID', levelId);
     },
-    [launchGame]
+    [launchGame, handleSelectStage]
   );
 
   const handleOpenConceptGuide = useCallback((topic?: string) => {
@@ -303,9 +351,10 @@ export default function App() {
     (challenge: PeerChallengePayload) => {
       setActivePeerChallenge(challenge);
       setChallengeModalConfig(null);
+      handleSelectStage(getStageForLevelId(challenge.levelId));
       launchGame('LEVEL_ID', challenge.levelId);
     },
-    [launchGame]
+    [launchGame, handleSelectStage]
   );
 
   useEffect(() => {
@@ -329,16 +378,22 @@ export default function App() {
   }, []);
 
   const handleSaveQuizScore = useCallback((quizId: string, record: QuizScoreRecord) => {
+    recordQuestProgressFromQuiz(record.bestPercent >= 60);
     setProgress((prev) => {
       const existing = prev.quizScores?.[quizId];
       const bestRecord =
         existing && existing.bestPercent > record.bestPercent ? existing : record;
-      const updated: UserProgress = {
+      const candidate: UserProgress = {
         ...prev,
         quizScores: {
           ...(prev.quizScores || {}),
           [quizId]: bestRecord,
         },
+      };
+      const { unlockedBadges } = syncUnlockedBadges(candidate);
+      const updated: UserProgress = {
+        ...candidate,
+        unlockedBadges,
       };
       try {
         localStorage.setItem('kodibot_progress', JSON.stringify(updated));
@@ -616,8 +671,17 @@ export default function App() {
           totalStars={totalStars}
           unlockedBadgesCount={unlockedBadgesCount}
           totalBadgesCount={badgeStatuses.length}
+          pilotLevel={pilotLevelInfo.level}
+          pilotRank={appSettings.uiLanguage === 'en' ? pilotLevelInfo.rankEn : pilotLevelInfo.rankId}
+          pilotXp={pilotXp}
+          pilotXpPercent={pilotLevelInfo.progressPercent}
+          winStreak={progress.stats?.winStreak || 0}
+          claimableQuestsCount={claimableQuestsCount}
           dailyCompletedToday={dailyCompletedToday}
           dailyStreak={dailyStreak}
+          selectedStage={selectedStage}
+          onSelectStage={handleSelectStage}
+          stageProgressMap={stageProgressMap}
           uiLanguage={appSettings.uiLanguage}
           uiTheme={appSettings.uiTheme}
           onToggleUiTheme={handleToggleUiTheme}
@@ -627,6 +691,8 @@ export default function App() {
           <GameSession
             progress={progress}
             setProgress={setProgress}
+            activeStage={selectedStage}
+            onSelectStage={handleSelectStage}
             isMuted={isMuted}
             onToggleMute={handleToggleMute}
             onBackToTitle={handleBackToTitle}
@@ -672,6 +738,7 @@ export default function App() {
         {showCurriculumModal && (
           <CurriculumModal
             progress={progress}
+            initialStage={selectedStage}
             onStartLevelId={handleStartLevelById}
             onUpdateProgress={handleUpdateProgress}
             onOpenQuiz={handleOpenQuiz}

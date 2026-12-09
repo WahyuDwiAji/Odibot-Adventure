@@ -13,6 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { TOTAL_LEVELS_COUNT } from '../data/constants';
 import { LiveClassroomRoom, LiveClassroomStudent, UserProgress } from '../types/game';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -99,7 +100,7 @@ export async function createLiveClassroom(params: {
     }
   }
 
-  const safeLevelIds = params.levelIds.slice(0, 40).map((id) => id.slice(0, 32));
+  const safeLevelIds = params.levelIds.slice(0, 60).map((id) => id.slice(0, 32));
   const path = `classrooms/${roomCode}`;
 
   const payload = {
@@ -202,12 +203,12 @@ export async function syncStudentProgressToRoom(
       (studentNameOverride || progress.userProfile?.displayName || user.displayName || 'Siswa Odibot')
         .trim()
         .slice(0, 40) || 'Siswa Odibot',
-    completedCount: Math.min(80, completedAssigned.length),
-    totalAssigned: Math.max(1, Math.min(80, room.levelIds.length)),
-    totalStars: Math.min(240, totalStars),
+    completedCount: Math.min(TOTAL_LEVELS_COUNT, completedAssigned.length),
+    totalAssigned: Math.max(1, Math.min(TOTAL_LEVELS_COUNT, room.levelIds.length)),
+    totalStars: Math.min(TOTAL_LEVELS_COUNT * 3, totalStars),
     quizScoreAvg: computeQuizAvg(progress),
     currentLevelId: (progress.currentLevelId || 'lvl-1-1').slice(0, 32),
-    completedLevelIds: completedAssigned.slice(0, 80),
+    completedLevelIds: completedAssigned.slice(0, TOTAL_LEVELS_COUNT),
     updatedAt: serverTimestamp(),
   };
 

@@ -226,6 +226,44 @@ export function createSoftGlowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function createVisorShellTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 256);
+
+    // Sleek dark slate outer bezel frame (rounded capsule pill silhouette)
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.roundRect(12, 12, 488, 232, 108);
+    ctx.fill();
+
+    // Inner obsidian glass gradient
+    const bg = ctx.createLinearGradient(0, 20, 0, 236);
+    bg.addColorStop(0.0, '#020617');
+    bg.addColorStop(0.45, '#091124');
+    bg.addColorStop(1.0, '#020617');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(22, 22, 468, 212, 98);
+    ctx.fill();
+
+    // Subtle crisp inner bezel sheen line
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(22, 22, 468, 212, 98);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function drawVisorFaceCanvas(
   canvas: HTMLCanvasElement,
   mood: VisorMood,
@@ -239,104 +277,167 @@ export function drawVisorFaceCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Obsidian visor base
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#020617');
-  bg.addColorStop(0.55, '#0F172A');
-  bg.addColorStop(1, '#020617');
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.roundRect(4, 4, w - 8, h - 8, 38);
-  ctx.fill();
-
-  // Subtle top glossy highlight inside visor
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.beginPath();
-  ctx.ellipse(w * 0.42, h * 0.2, w * 0.28, h * 0.08, -0.06, 0, Math.PI * 2);
-  ctx.fill();
-
   ctx.save();
-  ctx.shadowColor = visorColor;
-  ctx.shadowBlur = 18;
-  ctx.strokeStyle = visorColor;
-  ctx.fillStyle = visorColor;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+  // Keep all emissive eye glow cleanly inside the capsule visor silhouette
+  ctx.beginPath();
+  ctx.roundRect(w * 0.055, h * 0.1, w * 0.89, h * 0.8, h * 0.36);
+  ctx.clip();
 
-  const lx = w * 0.34;
-  const rx = w * 0.66;
-  const cy = h * 0.52;
+  // Subtle curved top visor glass sheen
+  const sheen = ctx.createLinearGradient(0, h * 0.1, 0, h * 0.38);
+  sheen.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
+  sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = sheen;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.44, h * 0.21, w * 0.3, h * 0.085, -0.04, 0, Math.PI * 2);
+  ctx.fill();
+
+  const sx = w / 512;
+  const sy = h / 256;
+  ctx.scale(sx, sy);
+
+  const lx = 178;
+  const rx = 334;
+  const cy = 132;
+
+  const strokeNeon = (drawPaths: () => void, width: number) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowColor = visorColor;
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = visorColor;
+    ctx.lineWidth = width;
+    drawPaths();
+    ctx.stroke();
+
+    // Bright luminous inner core so arcs read vividly even at a distance
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = Math.max(4, width * 0.32);
+    drawPaths();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const fillNeon = (drawPaths: () => void) => {
+    ctx.save();
+    ctx.shadowColor = visorColor;
+    ctx.shadowBlur = 22;
+    ctx.fillStyle = visorColor;
+    drawPaths();
+    ctx.fill();
+    ctx.restore();
+  };
 
   if (isBlinking || mood === 'sleepy') {
-    ctx.lineWidth = 10;
-    // Calm downward sleep/blink curves
-    ctx.beginPath();
-    ctx.arc(lx, cy + 4, 22, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(rx, cy + 4, 22, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
+    // Calm downward crescent sleep / blink eyes (u u)
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.arc(lx, cy + 4, 34, 0.14 * Math.PI, 0.86 * Math.PI);
+      ctx.moveTo(rx + 34 * Math.cos(0.14 * Math.PI), cy + 4 + 34 * Math.sin(0.14 * Math.PI));
+      ctx.arc(rx, cy + 4, 34, 0.14 * Math.PI, 0.86 * Math.PI);
+    }, 15);
   } else if (mood === 'happy' || mood === 'celebrating') {
-    ctx.lineWidth = 12;
+    // Rosy digital blush under eyes
+    ctx.fillStyle =
+      mood === 'celebrating' ? 'rgba(244, 114, 182, 0.42)' : 'rgba(244, 114, 182, 0.25)';
     ctx.beginPath();
-    ctx.arc(lx, cy + 12, 24, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(rx, cy + 12, 24, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
+    ctx.ellipse(lx - 26, cy + 36, 20, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(rx + 26, cy + 36, 20, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cute upturned happy crescent eyes (^ ^)
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.arc(lx, cy + 20, 38, Math.PI * 1.14, Math.PI * 1.86);
+      ctx.moveTo(rx + 38 * Math.cos(Math.PI * 1.14), cy + 20 + 38 * Math.sin(Math.PI * 1.14));
+      ctx.arc(rx, cy + 20, 38, Math.PI * 1.14, Math.PI * 1.86);
+    }, 18);
+
+    if (mood === 'celebrating') {
+      strokeNeon(() => {
+        ctx.beginPath();
+        ctx.arc(256, cy + 32, 16, 0.15 * Math.PI, 0.85 * Math.PI);
+      }, 9);
+    }
   } else if (mood === 'excited') {
-    ctx.lineWidth = 11;
-    ctx.beginPath();
-    ctx.moveTo(lx - 18, cy - 16);
-    ctx.lineTo(lx + 16, cy);
-    ctx.lineTo(lx - 18, cy + 16);
-    ctx.stroke();
+    // Expressive glowing chevron eyes (> <)
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.moveTo(lx - 28, cy - 26);
+      ctx.lineTo(lx + 24, cy);
+      ctx.lineTo(lx - 28, cy + 26);
 
-    ctx.beginPath();
-    ctx.moveTo(rx + 18, cy - 16);
-    ctx.lineTo(rx - 16, cy);
-    ctx.lineTo(rx + 18, cy + 16);
-    ctx.stroke();
+      ctx.moveTo(rx + 28, cy - 26);
+      ctx.lineTo(rx - 24, cy);
+      ctx.lineTo(rx + 28, cy + 26);
+    }, 17);
   } else if (mood === 'shocked') {
+    // Wide glowing oval eyes + tiny surprised open mouth
+    fillNeon(() => {
+      ctx.beginPath();
+      ctx.ellipse(lx, cy - 6, 30, 38, 0, 0, Math.PI * 2);
+      ctx.ellipse(rx, cy - 6, 30, 38, 0, 0, Math.PI * 2);
+    });
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.beginPath();
-    ctx.ellipse(lx, cy - 2, 18, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(rx, cy - 2, 18, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, cy + 22, 10, Math.PI * 1.15, Math.PI * 1.85);
-    ctx.stroke();
-  } else if (mood === 'thinking') {
-    // Asymmetric curious eyes + mini mouth
-    ctx.beginPath();
-    ctx.roundRect(lx - 14, cy - 16, 28, 32, 14);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(rx - 14, cy - 6, 28, 16, 8);
-    ctx.fill();
-    // Bright white pupil glints
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(lx - 4, cy - 6, 5, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // Sleek glowing rounded pill eyes (default / moving / jumping)
-    ctx.beginPath();
-    ctx.roundRect(lx - 16, cy - 19, 32, 38, 16);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(rx - 16, cy - 19, 32, 38, 16);
+    ctx.arc(lx - 10, cy - 20, 8, 0, Math.PI * 2);
+    ctx.arc(rx - 10, cy - 20, 8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Specular eye catchlights
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.ellipse(256, cy + 44, 14, 16, 0, 0, Math.PI * 2);
+    }, 9);
+  } else if (mood === 'thinking') {
+    // Expressive curious eyes looking slightly up-left + playful raised brow + thinking wave mouth
+    fillNeon(() => {
+      ctx.beginPath();
+      ctx.ellipse(lx, cy - 12, 24, 30, 0, 0, Math.PI * 2);
+      ctx.ellipse(rx, cy - 10, 24, 24, 0, 0, Math.PI * 2);
+    });
+    // Looking up-left specular pupils
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.beginPath();
-    ctx.arc(lx - 5, cy - 8, 5, 0, Math.PI * 2);
-    ctx.arc(rx - 5, cy - 8, 5, 0, Math.PI * 2);
+    ctx.arc(lx - 8, cy - 22, 7.5, 0, Math.PI * 2);
+    ctx.arc(rx - 8, cy - 20, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Raised curious brow over right eye & tilted brow over left eye
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.arc(rx, cy - 34, 26, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.moveTo(lx - 22, cy - 46);
+      ctx.lineTo(lx + 18, cy - 52);
+    }, 8);
+
+    // Cute thoughtful wavy mouth
+    strokeNeon(() => {
+      ctx.beginPath();
+      ctx.moveTo(234, cy + 38);
+      ctx.quadraticCurveTo(246, cy + 32, 256, cy + 38);
+      ctx.quadraticCurveTo(266, cy + 44, 278, cy + 36);
+    }, 8);
+  } else {
+    // Sleek glowing rounded pill eyes (normal / moving / jumping)
+    fillNeon(() => {
+      ctx.beginPath();
+      ctx.roundRect(lx - 26, cy - 34, 52, 66, 26);
+      ctx.roundRect(rx - 26, cy - 34, 52, 66, 26);
+    });
+
+    // Crisp specular eye catchlights
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.beginPath();
+    ctx.arc(lx - 9, cy - 15, 8.5, 0, Math.PI * 2);
+    ctx.arc(rx - 9, cy - 15, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.arc(lx + 9, cy + 14, 4.5, 0, Math.PI * 2);
+    ctx.arc(rx + 9, cy + 14, 4.5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -354,28 +455,28 @@ export function createHoloRibbonTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, 128, 128);
 
-  // Horizontal alpha profile: thin glowing side rails + soft translucent center
+  // Horizontal alpha profile: crisp translucent glass fill + luminous side rails
   const hGrad = ctx.createLinearGradient(0, 0, 128, 0);
   hGrad.addColorStop(0.0, 'rgba(255,255,255,0)');
-  hGrad.addColorStop(0.12, 'rgba(255,255,255,0.85)');
-  hGrad.addColorStop(0.22, 'rgba(255,255,255,0.22)');
-  hGrad.addColorStop(0.5, 'rgba(255,255,255,0.34)');
-  hGrad.addColorStop(0.78, 'rgba(255,255,255,0.22)');
-  hGrad.addColorStop(0.88, 'rgba(255,255,255,0.85)');
+  hGrad.addColorStop(0.1, 'rgba(255,255,255,0.95)');
+  hGrad.addColorStop(0.2, 'rgba(255,255,255,0.42)');
+  hGrad.addColorStop(0.5, 'rgba(255,255,255,0.52)');
+  hGrad.addColorStop(0.8, 'rgba(255,255,255,0.42)');
+  hGrad.addColorStop(0.9, 'rgba(255,255,255,0.95)');
   hGrad.addColorStop(1.0, 'rgba(255,255,255,0)');
   ctx.fillStyle = hGrad;
   ctx.fillRect(0, 0, 128, 128);
 
-  // Subtle holographic scanline chevrons scrolling along V
-  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-  ctx.lineWidth = 5;
+  // Sleek animated scanline chevrons along V so hologram motion reads unmistakably
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 6;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const cy of [32, 96]) {
     ctx.beginPath();
-    ctx.moveTo(32, cy - 16);
+    ctx.moveTo(30, cy - 16);
     ctx.lineTo(64, cy + 12);
-    ctx.lineTo(96, cy - 16);
+    ctx.lineTo(98, cy - 16);
     ctx.stroke();
   }
 
@@ -398,26 +499,26 @@ export function createHoloChevronTexture(): THREE.CanvasTexture {
   ctx.clearRect(0, 0, 128, 128);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(255,255,255,0.9)';
+  ctx.shadowColor = 'rgba(255,255,255,0.95)';
   ctx.shadowBlur = 14;
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 12;
+  ctx.strokeStyle = 'rgba(255,255,255,1)';
+  ctx.lineWidth = 14;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
   // Double nested chevron pointing toward +Y in canvas (corresponds to +Z in rotated floor plane)
   ctx.beginPath();
-  ctx.moveTo(28, 36);
-  ctx.lineTo(64, 72);
-  ctx.lineTo(100, 36);
+  ctx.moveTo(26, 32);
+  ctx.lineTo(64, 70);
+  ctx.lineTo(102, 32);
   ctx.stroke();
 
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 8;
+  ctx.globalAlpha = 0.75;
+  ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.moveTo(36, 68);
-  ctx.lineTo(64, 96);
-  ctx.lineTo(92, 68);
+  ctx.moveTo(34, 66);
+  ctx.lineTo(64, 98);
+  ctx.lineTo(94, 66);
   ctx.stroke();
   ctx.restore();
 

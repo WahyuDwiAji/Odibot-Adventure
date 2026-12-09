@@ -1,4 +1,5 @@
 import { LevelDefinition, ZoneDefinition } from '../types/game';
+import { EXPANSION_LEVELS } from './expansionLevels';
 
 export const ZONES: ZoneDefinition[] = [
   {
@@ -9,7 +10,9 @@ export const ZONES: ZoneDefinition[] = [
     iconName: 'Compass',
     levelIds: [
       'lvl-1-1', 'lvl-1-2', 'lvl-1-3', 'lvl-1-4', 'lvl-1-5',
-      'lvl-1-6', 'lvl-1-7', 'lvl-1-8', 'lvl-1-9', 'lvl-1-10'
+      'lvl-1-6', 'lvl-1-7', 'lvl-1-8', 'lvl-1-9', 'lvl-1-10',
+      'lvl-1-11', 'lvl-1-12', 'lvl-1-13', 'lvl-1-14', 'lvl-1-15',
+      'lvl-1-16', 'lvl-1-17'
     ],
   },
   {
@@ -20,7 +23,9 @@ export const ZONES: ZoneDefinition[] = [
     iconName: 'Repeat',
     levelIds: [
       'lvl-2-1', 'lvl-2-2', 'lvl-2-3', 'lvl-2-4', 'lvl-2-5',
-      'lvl-2-6', 'lvl-2-7', 'lvl-2-8', 'lvl-2-9', 'lvl-2-10'
+      'lvl-2-6', 'lvl-2-7', 'lvl-2-8', 'lvl-2-9', 'lvl-2-10',
+      'lvl-2-11', 'lvl-2-12', 'lvl-2-13', 'lvl-2-14', 'lvl-2-15',
+      'lvl-2-16'
     ],
   },
   {
@@ -31,7 +36,9 @@ export const ZONES: ZoneDefinition[] = [
     iconName: 'ListOrdered',
     levelIds: [
       'lvl-3-1', 'lvl-3-2', 'lvl-3-3', 'lvl-3-4', 'lvl-3-5',
-      'lvl-3-6', 'lvl-3-7', 'lvl-3-8', 'lvl-3-9', 'lvl-3-10'
+      'lvl-3-6', 'lvl-3-7', 'lvl-3-8', 'lvl-3-9', 'lvl-3-10',
+      'lvl-3-11', 'lvl-3-12', 'lvl-3-13', 'lvl-3-14', 'lvl-3-15',
+      'lvl-3-16'
     ],
   },
   {
@@ -42,7 +49,9 @@ export const ZONES: ZoneDefinition[] = [
     iconName: 'Boxes',
     levelIds: [
       'lvl-4-1', 'lvl-4-2', 'lvl-4-3', 'lvl-4-4', 'lvl-4-5',
-      'lvl-4-6', 'lvl-4-7', 'lvl-4-8', 'lvl-4-9', 'lvl-4-10'
+      'lvl-4-6', 'lvl-4-7', 'lvl-4-8', 'lvl-4-9', 'lvl-4-10',
+      'lvl-4-11', 'lvl-4-12', 'lvl-4-13', 'lvl-4-14', 'lvl-4-15',
+      'lvl-4-16', 'lvl-4-17', 'lvl-4-18', 'lvl-4-19'
     ],
   },
   {
@@ -54,7 +63,9 @@ export const ZONES: ZoneDefinition[] = [
     levelIds: [
       'lvl-5-1', 'lvl-5-2', 'lvl-5-3', 'lvl-5-4', 'lvl-5-5',
       'lvl-5-6', 'lvl-5-7', 'lvl-5-8', 'lvl-5-9', 'lvl-5-10',
-      'lvl-5-11', 'lvl-5-12', 'lvl-5-13', 'lvl-5-14'
+      'lvl-5-11', 'lvl-5-12', 'lvl-5-13', 'lvl-5-14', 'lvl-5-15',
+      'lvl-5-16', 'lvl-5-17', 'lvl-5-18', 'lvl-5-19', 'lvl-5-20',
+      'lvl-5-24', 'lvl-5-25', 'lvl-5-26', 'lvl-5-27', 'dbg-17'
     ],
   },
   {
@@ -65,7 +76,9 @@ export const ZONES: ZoneDefinition[] = [
     iconName: 'Bug',
     levelIds: [
       'dbg-1', 'dbg-2', 'dbg-3', 'dbg-4', 'dbg-5',
-      'dbg-6', 'dbg-7', 'dbg-8', 'dbg-9', 'dbg-10'
+      'dbg-6', 'dbg-7', 'dbg-8', 'dbg-9', 'dbg-10',
+      'dbg-11', 'dbg-13', 'dbg-14', 'dbg-15', 'dbg-16',
+      'dbg-18', 'dbg-20', 'dbg-21'
     ],
   },
   {
@@ -75,7 +88,11 @@ export const ZONES: ZoneDefinition[] = [
     color: '#EC4899', // Pink/Magenta
     iconName: 'Sparkles',
     levelIds: [
-      'lvl-7-1', 'lvl-7-2', 'lvl-7-3', 'lvl-7-4', 'lvl-7-5', 'lvl-7-6'
+      'lvl-7-1', 'lvl-7-2', 'lvl-7-3', 'lvl-7-4', 'lvl-7-5', 'lvl-7-6',
+      'lvl-7-7', 'lvl-7-8', 'lvl-7-9', 'lvl-7-10', 'lvl-5-21', 'lvl-5-22',
+      'lvl-5-23', 'lvl-7-11', 'lvl-7-12', 'lvl-7-13', 'lvl-7-14', 'dbg-12',
+      'lvl-7-15', 'lvl-7-16', 'lvl-7-17', 'lvl-7-18', 'lvl-7-19', 'lvl-7-20',
+      'lvl-7-21', 'dbg-19'
     ],
   },
   {
@@ -85,7 +102,9 @@ export const ZONES: ZoneDefinition[] = [
     color: '#22D3EE', // Electric Neon Cyan
     iconName: 'Globe',
     levelIds: [
-      'lvl-8-1', 'lvl-8-2', 'lvl-8-3', 'lvl-8-4', 'lvl-8-5', 'lvl-8-6'
+      'lvl-8-1', 'lvl-8-2', 'lvl-8-3', 'lvl-8-4', 'lvl-8-5', 'lvl-8-6',
+      'lvl-8-7', 'lvl-8-8', 'lvl-8-9', 'lvl-8-10', 'lvl-8-11', 'lvl-8-12',
+      'lvl-8-13'
     ],
   },
 ];
@@ -480,6 +499,88 @@ export const ALL_LEVELS: LevelDefinition[] = [
     maxBlocksFor3Stars: 20,
     allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'JUMP', 'TOGGLE_SWITCH', 'COLLECT'],
   },
+  {
+    id: 'lvl-1-11',
+    zoneId: 'zone-1',
+    zoneName: 'Sektor 1: Manajemen Memori RAM',
+    levelNumber: 11,
+    difficulty: 'MUDAH',
+    title: 'Jembatan Tinggi Pulau Emas',
+    subtitle: 'Runtunan Gerak, Belok & Lompat Elevasi Dasar',
+    storyIntro: '[MISI FASE C SD] Odibot harus menyeberangi dua pulau kecil bertingkat! Gunakan perintah Lompat untuk naik dan turun tebing sambil mengambil semua kristal energi.',
+    conceptTitle: 'Runtunan Algoritma & Elevasi 3D',
+    conceptExplanation: 'Dalam algoritma sekuensial, setiap perintah dijalankan satu per satu dari atas ke bawah. Lompat dipakai setiap kali ketinggian ubin berubah (+1m atau -1m).',
+    realWorldCS: 'Penerapan: Logika kontrol karakter game platformer saat melompati tangga dan bukit.',
+    hint: 'Lompat naik ke puncak pertama lalu ambil kristal, maju 1 langkah, belok kanan lalu lompat turun ambil kristal kedua, kemudian belok kiri dan lompat naik ke pulau tujuan!',
+    gridWidth: 6,
+    gridHeight: 4,
+    initialVariables: { baterai: 9, kristal: 0 },
+    tiles: [
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+      [
+        { type: 'PATH', height: 0 },
+        { type: 'ELEVATED', height: 1, hasCrystal: true },
+        { type: 'ELEVATED', height: 1 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+      ],
+      [
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'PATH', height: 0 },
+        { type: 'ELEVATED', height: 1, hasCrystal: true },
+        { type: 'GOAL', height: 1 },
+      ],
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+    ],
+    startPos: { x: 0, y: 1 },
+    startDir: 'EAST',
+    maxBlocksFor3Stars: 12,
+    allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'JUMP', 'COLLECT'],
+  },
+  {
+    id: 'lvl-1-12',
+    zoneId: 'zone-1',
+    zoneName: 'Sektor 1: Manajemen Memori RAM',
+    levelNumber: 12,
+    difficulty: 'MUDAH',
+    title: 'Saklar Pengaman Gerbang Laser',
+    subtitle: 'Mengendalikan Variabel Biner Aktif / Nonaktif',
+    storyIntro: '[MISI FASE C SD] Gerbang laser merah menghalangi jalan menuju Terminal Emas! Belok ke pad saklar hijau di sebelah kanan jalur untuk memadamkan laser sebelum melanjutkan perjalanan.',
+    conceptTitle: 'Status Biner Saklar (0 / 1)',
+    conceptExplanation: 'Saklar menyimpan kondisi biner: 0 berarti nonaktif dan 1 berarti aktif. Mengubah state saklar akan langsung mengubah kondisi gerbang laser yang terhubung.',
+    realWorldCS: 'Penerapan: Sistem tombol lampu pintar dan palang pintu otomatis berbasis status sensor.',
+    hint: 'Maju ambil kristal pertama, belok kanan ke saklar, tekan Saklar, putar balik 2 kali ke jalur utama, lalu belok kanan menuju kristal kedua dan Terminal Emas.',
+    gridWidth: 6,
+    gridHeight: 4,
+    initialVariables: { baterai: 10, saklar_aktif: 0 },
+    tiles: [
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+      [
+        { type: 'PATH', height: 0 },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'HAZARD', height: 0, isHazardActive: true },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'GOAL', height: 0 },
+        { type: 'EMPTY', height: 0 },
+      ],
+      [
+        { type: 'EMPTY', height: 0 },
+        { type: 'SWITCH', height: 0, switchTargetCoords: [{ x: 2, y: 1 }] },
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'EMPTY', height: 0 },
+      ],
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+    ],
+    startPos: { x: 0, y: 1 },
+    startDir: 'EAST',
+    maxBlocksFor3Stars: 14,
+    allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'COLLECT', 'TOGGLE_SWITCH'],
+  },
 
   // ========================================================
   // SEKTOR 2: SIKLUS ITERASI OTOMATIS (10 Levels)
@@ -824,6 +925,52 @@ export const ALL_LEVELS: LevelDefinition[] = [
     startPos: { x: 0, y: 0 },
     startDir: 'EAST',
     maxBlocksFor3Stars: 25,
+    allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'COLLECT', 'REPEAT'],
+  },
+  {
+    id: 'lvl-2-11',
+    zoneId: 'zone-2',
+    zoneName: 'Sektor 2: Siklus Iterasi Otomatis',
+    levelNumber: 11,
+    difficulty: 'MUDAH',
+    title: 'Taman Persegi Tiga Sudut',
+    subtitle: 'Pengenalan Pola Persegi Menggunakan Blok Ulangi (3×)',
+    storyIntro: '[MISI FASE C SD] Tiga sudut taman energi memiliki pola jarak yang sama persis: maju 2 langkah, ambil kristal, lalu belok kanan! Sederhanakan programmu memakai satu blok Ulangi (3×).',
+    conceptTitle: 'Pengenalan Pola & Iterasi Terhitung',
+    conceptExplanation: 'Ketika sebuah pola langkah berulang dengan bentuk yang sama di setiap sisi, blok Ulangi (For Loop) membuat kode jauh lebih pendek, rapi, dan mudah diperiksa.',
+    realWorldCS: 'Penerapan: Menggambar poligon geometri (persegi, segitiga, segi enam) di Scratch dan Python Turtle.',
+    hint: 'Masukkan [Maju, Maju, Ambil Kristal, Putar Kanan] ke dalam Ulangi 3×, lalu tambahkan 1 langkah Maju di bagian akhir untuk masuk ke Terminal Emas!',
+    gridWidth: 5,
+    gridHeight: 5,
+    initialVariables: { baterai: 10 },
+    tiles: [
+      Array.from({ length: 5 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+      [
+        { type: 'EMPTY', height: 0 },
+        { type: 'PATH', height: 0 },
+        { type: 'PATH', height: 0 },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'EMPTY', height: 0 },
+      ],
+      [
+        { type: 'EMPTY', height: 0 },
+        { type: 'GOAL', height: 0 },
+        { type: 'EMPTY', height: 0 },
+        { type: 'PATH', height: 0 },
+        { type: 'EMPTY', height: 0 },
+      ],
+      [
+        { type: 'EMPTY', height: 0 },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'PATH', height: 0 },
+        { type: 'PATH', height: 0, hasCrystal: true },
+        { type: 'EMPTY', height: 0 },
+      ],
+      Array.from({ length: 5 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+    ],
+    startPos: { x: 1, y: 1 },
+    startDir: 'EAST',
+    maxBlocksFor3Stars: 7,
     allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'COLLECT', 'REPEAT'],
   },
 
@@ -1991,6 +2138,40 @@ export const ALL_LEVELS: LevelDefinition[] = [
     maxBlocksFor3Stars: 9,
     allowedCommands: ['MOVE_FORWARD', 'TURN_RIGHT', 'JUMP', 'COLLECT', 'IF_COLOR', 'IF_OBSTACLE', 'REPEAT'],
   },
+  {
+    id: 'lvl-5-15',
+    zoneId: 'zone-5',
+    zoneName: 'Sektor 5: Logika Boolean & Gerbang Keamanan',
+    levelNumber: 15,
+    difficulty: 'MUDAH',
+    title: 'Patroli Sensor Kebun Energi',
+    subtitle: 'Literasi KA Fase C: Sensor Kuning = Ambil, Biru = Lompat',
+    storyIntro: '[LITERASI KA FASE C SD] Odibot berperan sebagai agen cerdas pemanen energi! Program Odibot dalam 1 perulangan agar saat membaca ubin KUNING ia mengambil kristal dan saat membaca ubin BIRU ia melompati tebing.',
+    conceptTitle: 'Agen Cerdas Berbasis Aturan Sensor',
+    conceptExplanation: 'Agen kecerdasan artifisial sederhana bekerja dengan siklus Persepsi–Aksi: membaca masukan sensor (warna ubin), lalu memilih aturan Jika–Maka (If–Then) yang sesuai.',
+    realWorldCS: 'Penerapan: Robot penyortir buah matang atau paket gudang otomatis berbasis sensor warna.',
+    hint: 'Gunakan Ulangi 4× berisi: [Maju, Jika di Ubin Kuning -> Ambil Kristal, Jika di Ubin Biru -> Lompat].',
+    gridWidth: 6,
+    gridHeight: 4,
+    initialVariables: { baterai: 9 },
+    tiles: [
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+      [
+        { type: 'PATH', height: 0 },
+        { type: 'COLOR_YELLOW', height: 0, hasCrystal: true },
+        { type: 'COLOR_BLUE', height: 0 },
+        { type: 'ELEVATED', height: 1 },
+        { type: 'COLOR_YELLOW', height: 1, hasCrystal: true },
+        { type: 'GOAL', height: 1 },
+      ],
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+      Array.from({ length: 6 }, () => ({ type: 'EMPTY' as const, height: 0 })),
+    ],
+    startPos: { x: 0, y: 1 },
+    startDir: 'EAST',
+    maxBlocksFor3Stars: 7,
+    allowedCommands: ['MOVE_FORWARD', 'JUMP', 'COLLECT', 'IF_COLOR', 'REPEAT'],
+  },
 
   // ========================================================
   // SEKTOR 6: LABORATORIUM FORENSIK BUG (10 Levels)
@@ -2302,7 +2483,7 @@ export const ALL_LEVELS: LevelDefinition[] = [
     startPos: { x: 0, y: 1 },
     startDir: 'EAST',
     maxBlocksFor3Stars: 13,
-    allowedCommands: ['MOVE_FORWARD', 'COLLECT', 'CALL_F1', 'CALL_F2'],
+    allowedCommands: ['MOVE_FORWARD', 'TURN_LEFT', 'TURN_RIGHT', 'JUMP', 'COLLECT', 'CALL_F1', 'CALL_F2'],
     allowF1: true,
     allowF2: true,
     isDebuggingChallenge: true,
@@ -3220,4 +3401,5 @@ export const ALL_LEVELS: LevelDefinition[] = [
       'CALL_F1',
     ],
   },
+  ...EXPANSION_LEVELS,
 ];

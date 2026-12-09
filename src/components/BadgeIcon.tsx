@@ -151,5 +151,35 @@ export const BadgeIcon: React.FC<{ name: BadgeIconName; className?: string }> = 
           <rect x="4.5" y="18.2" width="15" height="2.4" rx="1" fill="currentColor" />
         </svg>
       );
+    case 'Flame':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M12.5 3C14 6.5 18 8.8 18 13.5C18 17.2 15.3 20 12 20C8.7 20 6 17.2 6 13.5C6 10.7 7.6 8.6 9.3 7C9.3 9.2 10.6 10.3 11.6 10.3C10.9 8 11.3 5.2 12.5 3Z" fill="currentColor" fillOpacity={0.32} stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" />
+          <path d="M12 19.2C13.7 19.2 14.8 17.9 14.8 16.3C14.8 14.5 13 13.2 12 11.7C11 13.2 9.2 14.5 9.2 16.3C9.2 17.9 10.3 19.2 12 19.2Z" fill="#FEF08A" />
+        </svg>
+      );
+    case 'Target':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" fill="currentColor" fillOpacity={0.2} stroke="currentColor" strokeWidth={1.7} />
+          <circle cx="12" cy="12" r="4.8" stroke="#FFFFFF" strokeWidth={1.6} />
+          <circle cx="12" cy="12" r="1.9" fill="#FEF08A" />
+        </svg>
+      );
+    case 'Shield':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <path d="M12 3.2L19 6.2V11.6C19 16 15.9 19.6 12 20.8C8.1 19.6 5 16 5 11.6V6.2L12 3.2Z" fill="currentColor" fillOpacity={0.26} stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" />
+          <path d="M9.2 12L11.2 14L15 10" stroke="#FFFFFF" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'GraduationCap':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+          <polygon points="12,4.5 21,9 12,13.5 3,9" fill="currentColor" fillOpacity={0.3} stroke="currentColor" strokeWidth={1.7} strokeLinejoin="round" />
+          <path d="M6.5 11.2V16C6.5 17.8 9 19.2 12 19.2C15 19.2 17.5 17.8 17.5 16V11.2" stroke="#FFFFFF" strokeWidth={1.7} strokeLinecap="round" />
+          <path d="M20 9.6V15.2" stroke="#FEF08A" strokeWidth={1.8} strokeLinecap="round" />
+        </svg>
+      );
   }
 };

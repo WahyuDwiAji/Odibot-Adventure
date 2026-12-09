@@ -24,8 +24,8 @@ const FEATURE_SECTIONS: PdfSection[] = [
       'Halaman utama dirancang agar menarik perhatian siswa sekaligus menjaga keterbacaan teks dan kemudahan akses ke semua modul belajar.',
     items: [
       {
-        title: 'Animasi Hujan Digital Matrix Hijau & Sirkuit',
-        desc: 'Latar kanvas real-time menampilkan hujan kode hijau bergaya The Matrix, jalur sirkuit PCB berdenyut, dan bintang jatuh dengan peredupan lembut di tengah layar agar teks tetap tajam.',
+        title: 'Panorama Stasiun Luar Angkasa Futuristis & Hujan Kode',
+        desc: 'Halaman utama menampilkan panorama stasiun luar angkasa futuristis berlatar Bumi dan kosmos dengan efek grid neon, sirkuit PCB berdenyut, dan keterbacaan teks yang tetap tajam.',
       },
       {
         title: '5 Tema Progresi Dinamis',
@@ -49,35 +49,35 @@ const FEATURE_SECTIONS: PdfSection[] = [
       'Materi koding disusun bertahap dari dasar runtunan hingga logika kecerdasan artifisial dalam 8 sektor pembelajaran:',
     items: [
       {
-        title: 'Sektor 1: Manajemen Memori RAM & State Variabel (10 Misi)',
+        title: 'Sektor 1: Manajemen Memori RAM & State Variabel (17 Misi)',
         desc: 'Memperkenalkan urutan instruksi sekuensial, mutasi nilai baterai, penghitung kristal (counter), elevasi ketinggian Z, dan saklar boolean.',
       },
       {
-        title: 'Sektor 2: Siklus Iterasi Otomatis - For & While (10 Misi)',
+        title: 'Sektor 2: Siklus Iterasi Otomatis - For & While (16 Misi)',
         desc: 'Melatih efisiensi kode (prinsip DRY) menggunakan perulangan terhitung (For Loop) serta perulangan bersyarat real-time (While Loop).',
       },
       {
-        title: 'Sektor 3: Arsitektur Struktur Data - List & Array (10 Misi)',
+        title: 'Sektor 3: Arsitektur Struktur Data - List & Array (16 Misi)',
         desc: 'Mengenalkan antrean daftar rute perintah (array), pembacaan indeks berbasis nol (0-based indexing), dan eksekusi list otomatis.',
       },
       {
-        title: 'Sektor 4: Rekayasa Fungsi Modular - Subrutin F1 & F2 (10 Misi)',
+        title: 'Sektor 4: Rekayasa Fungsi Modular - Subrutin F1 & F2 (19 Misi)',
         desc: 'Melatih dekomposisi masalah dengan merangkum pola perintah berulang ke dalam subrutin fungsi F1() dan F2() yang dipanggil dari program utama.',
       },
       {
-        title: 'Sektor 5: Logika Boolean, Sensor & Gerbang Keamanan (14 Misi)',
+        title: 'Sektor 5: Logika Boolean, Sensor & Gerbang Keamanan (25 Misi)',
         desc: 'Menggabungkan sensor warna ubin, sensor halangan di depan robot, percabangan If-Else, serta kondisi variabel dinamis.',
       },
       {
-        title: 'Sektor 6: Laboratorium Forensik & Detektif Bug Siber (10 Misi)',
+        title: 'Sektor 6: Laboratorium Forensik & Detektif Bug Siber (18 Misi)',
         desc: 'Siswa menganalisis program rusak yang sudah terisi, menelusuri baris demi baris dengan mode 1 Langkah dan Tabel Trace, lalu memperbaiki bug logikanya.',
       },
       {
-        title: 'Sektor 7: Sistem Otonom, Peti, Portal & Logika Majemuk (6 Misi)',
+        title: 'Sektor 7: Sistem Otonom, Peti, Portal & Logika Majemuk (26 Misi)',
         desc: 'Tantangan terpadu memadukan dorong peti logistik, stasiun isi ulang baterai, teleportasi portal kuantum, dan gerbang logika majemuk (AND/OR/NOT).',
       },
       {
-        title: 'Sektor 8: Ekspedisi Galaksi Luas & Anomali Kejutan (6 Misi)',
+        title: 'Sektor 8: Ekspedisi Galaksi Luas & Anomali Kejutan (13 Misi)',
         desc: 'Misi berskala luas hingga 12×8 petak dengan fitur kamera Ikuti Robot serta event kejutan dinamis di misi tertentu (jembatan kuantum, sinyal EMP, super-kapasitor, dan portal rahasia).',
       },
     ],
@@ -213,8 +213,8 @@ const FEATURE_SECTIONS: PdfSection[] = [
     accent: [16, 185, 129],
     items: [
       {
-        title: 'Pemetaan CP & ATP Fase C, D, dan E',
-        desc: 'Menghubungkan misi dan kuis Odibot secara langsung ke Capaian Pembelajaran (CP) dan Alur Tujuan Pembelajaran (ATP) untuk jenjang SD (Fase C), SMP (Fase D), dan SMA/SMK (Fase E).',
+        title: 'Pemetaan CP & ATP Fase C, D, E, dan F',
+        desc: 'Menghubungkan misi dan kuis Odibot secara langsung ke Capaian Pembelajaran (CP) dan Alur Tujuan Pembelajaran (ATP) untuk jenjang SD (khusus Fase C Kelas 5–6), SMP (Fase D), serta SMA/SMK (Fase E & F).',
       },
       {
         title: 'Mode Kelas Live Guru-Siswa',
@@ -326,7 +326,7 @@ export function exportOdibotFeaturesPdf(): void {
   doc.setFontSize(8.5);
   doc.setTextColor(203, 213, 225);
   doc.text(
-    `${TOTAL_LEVELS_COUNT} Misi (8 Sektor)  |  CP & ATP Fase C, D, E  |  Kuis Live PIN  |  Lab Mini KA  |  Studio Sandbox  |  PWA Offline`,
+    `${TOTAL_LEVELS_COUNT} Misi (8 Sektor)  |  SD Fase C · SMP Fase D · SMA Fase E–F  |  Kuis Live PIN  |  Lab KA  |  Sandbox`,
     marginX + 7,
     y + 27
   );
@@ -340,7 +340,7 @@ export function exportOdibotFeaturesPdf(): void {
 
   // Quick Overview Box
   const overviewLines = doc.splitTextToSize(
-    'Odibot Adventure adalah platform pembelajaran pemrograman visual-ke-teks (Python) dan dasar Kecerdasan Artifisial berbasis simulasi robot antariksa 3D/2D. Dirancang untuk siswa SD (Fase C), SMP (Fase D), hingga SMA/SMK (Fase E) beserta perangkat evaluasi lengkap untuk guru.',
+    'Odibot Adventure adalah platform pembelajaran pemrograman visual-ke-teks (Python) dan dasar Kecerdasan Artifisial berbasis simulasi robot antariksa 3D/2D. Dirancang khusus sesuai Kurikulum Merdeka untuk siswa SD (khusus Fase C Kelas 5–6), SMP (Fase D), hingga SMA/SMK (Fase E & F) beserta perangkat evaluasi lengkap untuk guru.',
     contentWidth - 10
   );
   const overviewHeight = overviewLines.length * 4.4 + 8;

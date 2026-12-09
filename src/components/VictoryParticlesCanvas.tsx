@@ -277,7 +277,7 @@ export const VictoryParticlesCanvas: React.FC<VictoryParticlesCanvasProps> = ({ 
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="fixed inset-0 z-[60] w-full h-full pointer-events-none"
+      className="fixed inset-0 z-[45] w-full h-full pointer-events-none"
     />
   );
 };

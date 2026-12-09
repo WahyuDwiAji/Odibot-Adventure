@@ -135,6 +135,7 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
       rebuildBoard?: () => void;
       rebuildGhost?: () => void;
       rebuildRobot?: () => void;
+      renderOnce?: () => void;
       updateBiome?: (zoneId: string, isNeon: boolean) => void;
       spawnBurst?: (x: number, y: number, z: number, colorHex: number, count: number) => void;
       computeIdealCamera?: (azimuthOffset?: number) => { pos: THREE.Vector3; look: THREE.Vector3 };
@@ -277,12 +278,15 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
       const scene = new THREE.Scene();
       scene.fog = new THREE.FogExp2(0x133888, 0.014);
 
-      const pmremGenerator = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
-      scene.environment = envRT.texture;
-      roomEnv.dispose();
-      pmremGenerator.dispose();
+      let envRT: THREE.WebGLRenderTarget | null = null;
+      if (!isSoftwareGl) {
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+        scene.environment = envRT.texture;
+        roomEnv.dispose();
+        pmremGenerator.dispose();
+      }
 
       const camera = new THREE.PerspectiveCamera(40, initW / initH, 0.1, 160);
       const controls = new OrbitControls(camera, renderer.domElement);
@@ -319,7 +323,7 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
       controls.update();
 
       // 3-Point Studio Lighting (Warm Sun Key + Cool Sky Hemi + Electric Cyan Rim)
-      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 1.05);
+      const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, isSoftwareGl ? 1.4 : 1.05);
       scene.add(hemiLight);
 
       const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.9);
@@ -590,16 +594,16 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             pillar.receiveShadow = true;
             tileGroup.add(pillar);
 
-            // 2. Heavy Beveled Cap Block
+            // 2. Heavy Beveled Cap Block (extrude bevel extends +0.04 above local origin -> top at topY + 0.022)
             const capMesh = new THREE.Mesh(capGeo, rimSlateMat);
-            capMesh.position.y = topY + 0.02;
+            capMesh.position.y = topY - 0.018;
             capMesh.castShadow = true;
             capMesh.receiveShadow = true;
             tileGroup.add(capMesh);
 
-            // Invisible/Clickable top deck with glowing rim texture
+            // Clickable top deck with glowing rim texture sitting cleanly above capMesh top (topY + 0.025)
             const deck = new THREE.Mesh(deckGeo, getCachedDeckMat(t));
-            deck.position.y = topY + 0.024;
+            deck.position.y = topY + 0.025;
             deck.receiveShadow = true;
             deck.userData = { gx, gy };
             tileGroup.add(deck);
@@ -954,37 +958,37 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         const hasFailEnd =
           pts[pts.length - 1]?.status === 'FAIL' || Boolean(ghostPath.failureCoord);
         const trailHex = ghostPath.success ? 0x34d399 : hasFailEnd ? 0xfb7185 : 0x38bdf8;
-        const chevronHex = ghostPath.success ? 0xa7f3d0 : hasFailEnd ? 0xfda4af : 0xbae6fd;
+        const chevronHex = ghostPath.success ? 0xd1fae5 : hasFailEnd ? 0xffe4e6 : 0xe0f2fe;
 
         const ribbonMat = new THREE.MeshBasicMaterial({
           map: holoRibbonTex,
           color: trailHex,
           transparent: true,
-          opacity: 0.34,
+          opacity: 0.62,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
           side: THREE.DoubleSide,
         });
         const chevronMat = new THREE.MeshBasicMaterial({
           map: holoChevronTex,
           color: chevronHex,
           transparent: true,
-          opacity: 0.54,
+          opacity: 0.9,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
         });
         const waypointMat = new THREE.MeshBasicMaterial({
           color: trailHex,
           transparent: true,
-          opacity: 0.28,
+          opacity: 0.62,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
         });
-        const waypointGeo = new THREE.RingGeometry(0.09, 0.14, 18);
+        const waypointGeo = new THREE.RingGeometry(0.11, 0.17, 20);
         waypointGeo.rotateX(-Math.PI / 2);
-        const chevronGeo = new THREE.PlaneGeometry(0.32, 0.32);
+        const chevronGeo = new THREE.PlaneGeometry(0.38, 0.38);
         chevronGeo.rotateX(-Math.PI / 2);
         ghostDisposables.push(ribbonMat, chevronMat, waypointMat, waypointGeo, chevronGeo);
 
@@ -997,8 +1001,8 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
           const curr = pts[i];
           gridToWorld(prev.x, prev.y, prev.height, level.gridWidth, level.gridHeight, p0);
           gridToWorld(curr.x, curr.y, curr.height, level.gridWidth, level.gridHeight, p1);
-          p0.y += 0.085;
-          p1.y += 0.085;
+          p0.y += 0.068;
+          p1.y += 0.068;
 
           const isTeleportJump = Math.abs(curr.x - prev.x) + Math.abs(curr.y - prev.y) > 1;
           if (isTeleportJump) {
@@ -1015,8 +1019,8 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             const a = new THREE.Vector3().lerpVectors(p0, p1, t0);
             const b = new THREE.Vector3().lerpVectors(p0, p1, t1);
             if (heightChanged) {
-              a.y += Math.sin(t0 * Math.PI) * 0.34;
-              b.y += Math.sin(t1 * Math.PI) * 0.34;
+              a.y += Math.sin(t0 * Math.PI) * 0.36;
+              b.y += Math.sin(t1 * Math.PI) * 0.36;
             }
 
             const dx = b.x - a.x;
@@ -1026,11 +1030,12 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             const segLen = Math.hypot(horizLen, dy);
             if (segLen < 0.02) continue;
 
-            const segGeo = new THREE.PlaneGeometry(0.32, segLen * 1.02);
+            const segGeo = new THREE.PlaneGeometry(0.36, segLen * 1.04);
             segGeo.rotateX(-Math.PI / 2);
             ghostDisposables.push(segGeo);
 
             const segMesh = new THREE.Mesh(segGeo, ribbonMat);
+            segMesh.renderOrder = 2;
             segMesh.rotation.order = 'YXZ';
             segMesh.rotation.y = Math.atan2(dx, dz);
             segMesh.rotation.x = -Math.atan2(dy, Math.max(0.001, horizLen));
@@ -1045,51 +1050,53 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
           const mHoriz = Math.hypot(mdx, mdz);
           if (mHoriz > 0.05) {
             const chev = new THREE.Mesh(chevronGeo, chevronMat);
+            chev.renderOrder = 3;
             chev.rotation.order = 'YXZ';
             chev.rotation.y = Math.atan2(mdx, mdz);
             chev.rotation.x = -Math.atan2(mdy, mHoriz);
             chev.position.set(
               (p0.x + p1.x) / 2,
-              (p0.y + p1.y) / 2 + (heightChanged ? 0.35 : 0.015),
+              (p0.y + p1.y) / 2 + (heightChanged ? 0.37 : 0.015),
               (p0.z + p1.z) / 2
             );
             ghostGroup.add(chev);
           }
 
-          // Subtle translucent waypoint disc on intermediate tile
+          // Subtle translucent waypoint ring on intermediate tile
           if (i < pts.length - 1) {
             const wp = new THREE.Mesh(waypointGeo, waypointMat);
-            wp.position.set(p1.x, p1.y + 0.005, p1.z);
+            wp.renderOrder = 3;
+            wp.position.set(p1.x, p1.y + 0.01, p1.z);
             ghostGroup.add(wp);
           }
         }
 
         // Translucent violet teleport warp rings on portal entry & exit waypoints
         if (portalNodes.length > 0) {
-          const pWarpGeo = new THREE.RingGeometry(0.24, 0.33, 24);
+          const pWarpGeo = new THREE.RingGeometry(0.24, 0.34, 24);
           pWarpGeo.rotateX(-Math.PI / 2);
           const pWarpMat = new THREE.MeshBasicMaterial({
             color: 0xc084fc,
             transparent: true,
-            opacity: 0.48,
+            opacity: 0.72,
             depthWrite: false,
-            blending: THREE.AdditiveBlending,
             side: THREE.DoubleSide,
           });
           ghostDisposables.push(pWarpGeo, pWarpMat);
           for (const pn of portalNodes) {
             const ring = new THREE.Mesh(pWarpGeo, pWarpMat);
-            ring.position.set(pn.x, pn.y + 0.02, pn.z);
+            ring.renderOrder = 4;
+            ring.position.set(pn.x, pn.y + 0.024, pn.z);
             ghostGroup.add(ring);
             animatedGhostBeacons.push(ring);
           }
         }
 
-        // Final endpoint hologram beacon ring + directional chevron (or rose warning halo)
+        // Final endpoint hologram beacon ring + directional chevron (above Goal bullseye ring)
         const lastPt = pts[pts.length - 1];
         const endPos = new THREE.Vector3();
         gridToWorld(lastPt.x, lastPt.y, lastPt.height, level.gridWidth, level.gridHeight, endPos);
-        endPos.y += 0.095;
+        endPos.y += 0.105;
 
         const beaconColor =
           lastPt.status === 'FAIL'
@@ -1097,40 +1104,41 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             : ghostPath.success
             ? 0x34d399
             : 0x38bdf8;
-        const endRingGeo = new THREE.RingGeometry(0.24, 0.33, 28);
+        const endRingGeo = new THREE.RingGeometry(0.22, 0.32, 28);
         endRingGeo.rotateX(-Math.PI / 2);
         const endRingMat = new THREE.MeshBasicMaterial({
           color: beaconColor,
           transparent: true,
-          opacity: 0.5,
+          opacity: 0.86,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
         });
-        const endFillGeo = new THREE.CircleGeometry(0.24, 24);
+        const endFillGeo = new THREE.CircleGeometry(0.22, 24);
         endFillGeo.rotateX(-Math.PI / 2);
         const endFillMat = new THREE.MeshBasicMaterial({
           color: beaconColor,
           transparent: true,
-          opacity: 0.16,
+          opacity: 0.28,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide,
         });
         ghostDisposables.push(endRingGeo, endRingMat, endFillGeo, endFillMat);
 
         const endRing = new THREE.Mesh(endRingGeo, endRingMat);
+        endRing.renderOrder = 4;
         endRing.position.copy(endPos);
         ghostGroup.add(endRing);
         animatedGhostBeacons.push(endRing);
 
         const endFill = new THREE.Mesh(endFillGeo, endFillMat);
+        endFill.renderOrder = 3;
         endFill.position.copy(endPos);
         ghostGroup.add(endFill);
 
         if (lastPt.status !== 'FAIL') {
           const endChev = new THREE.Mesh(chevronGeo, chevronMat);
-          endChev.position.set(endPos.x, endPos.y + 0.012, endPos.z);
+          endChev.renderOrder = 5;
+          endChev.position.set(endPos.x, endPos.y + 0.015, endPos.z);
           endChev.rotation.y = DIR_YAW[lastPt.dir];
           ghostGroup.add(endChev);
         }
@@ -1147,18 +1155,18 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             level.gridHeight,
             failPos
           );
-          const fGeo = new THREE.RingGeometry(0.25, 0.35, 24);
+          const fGeo = new THREE.RingGeometry(0.24, 0.35, 24);
           fGeo.rotateX(-Math.PI / 2);
           const fMat = new THREE.MeshBasicMaterial({
             color: 0xfb7185,
             transparent: true,
-            opacity: 0.55,
+            opacity: 0.82,
             depthWrite: false,
-            blending: THREE.AdditiveBlending,
             side: THREE.DoubleSide,
           });
           ghostDisposables.push(fGeo, fMat);
           const fMesh = new THREE.Mesh(fGeo, fMat);
+          fMesh.renderOrder = 5;
           fMesh.position.set(failPos.x, failPos.y + 0.11, failPos.z);
           ghostGroup.add(fMesh);
           animatedGhostBeacons.push(fMesh);
@@ -1210,7 +1218,44 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         }
       };
 
-      // Build initial board, ghost, robot
+      const renderOnce = () => {
+        if (disposed) return;
+        const cur = propsRef.current;
+        const ra = robotAnimRef.current;
+        gridToWorld(
+          ra.gridX,
+          ra.gridY,
+          ra.gridH,
+          cur.level.gridWidth,
+          cur.level.gridHeight,
+          _tmpVec
+        );
+        robotAnchor.position.set(_tmpVec.x, _tmpVec.y + 0.04, _tmpVec.z);
+        robotAnchor.rotation.y = ra.currentYaw;
+        const skin = ROBOT_SKINS.find((s) => s.id === cur.skinId) || ROBOT_SKINS[0];
+        robotHandles?.updatePose({
+          elapsed: 0,
+          dt: 0,
+          mood: 'idle',
+          visorColor: skin.visorColor,
+          isBlinking: false,
+          isMoving: false,
+          isJumping: false,
+          isCelebrating: cur.victoryActive,
+          leanAngle: ra.leanAngle,
+          squashX: 1,
+          squashY: 1,
+          jumpArc: 0,
+          actionPulse: 0,
+        });
+        env.update(0, 0);
+        controls.update();
+        renderer.render(scene, camera);
+      };
+
+      let disposed = false;
+
+      // Build initial board, ghost, robot & draw Frame 1 immediately (even if paused behind a guide/briefing modal)
       rebuildBoard();
       rebuildGhost();
       rebuildRobot();
@@ -1219,6 +1264,8 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         renderer.compile(scene, camera);
       }
 
+      renderOnce();
+
       sceneApiRef.current = {
         ...sceneApiRef.current,
         camera,
@@ -1226,6 +1273,7 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         rebuildBoard,
         rebuildGhost,
         rebuildRobot,
+        renderOnce,
         updateBiome: (zoneId: string, isNeon: boolean) => {
           env.updateBiome(getSectorBiome(zoneId), isNeon);
           if (scene.fog instanceof THREE.FogExp2) {
@@ -1319,14 +1367,15 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
       window.addEventListener('resize', handleResize);
 
       // Main 60fps Game Loop with Software-WebGL GPU Fence Guard
-      const clock = new THREE.Clock();
-      let frameId = 0;
-      let disposed = false;
+      const startTimeMs = performance.now();
+      let lastTimeMs = startTimeMs;
+      let rafId = 0;
+      let timerId = 0;
 
       function afterDraw(cb: () => void) {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (!gl || typeof gl.fenceSync !== 'function') {
-          frameId = window.setTimeout(cb, 80);
+          timerId = window.setTimeout(cb, 80);
           return;
         }
         const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1338,20 +1387,22 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
           }
           const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
           if (state === gl.UNSIGNALED) {
-            frameId = window.setTimeout(poll, 5);
+            timerId = window.setTimeout(poll, 5);
           } else {
             if (sync) gl.deleteSync(sync);
-            frameId = window.setTimeout(cb, 80);
+            timerId = window.setTimeout(cb, 80);
           }
         };
-        frameId = window.setTimeout(poll, 5);
+        timerId = window.setTimeout(poll, 5);
       }
 
       const tick = () => {
         if (disposed) return;
 
-        const dt = Math.min(clock.getDelta(), 0.05);
-        const elapsed = clock.getElapsedTime();
+        const nowMs = performance.now();
+        const dt = Math.min((nowMs - lastTimeMs) / 1000, 0.05);
+        lastTimeMs = nowMs;
+        const elapsed = (nowMs - startTimeMs) / 1000;
         const cur = propsRef.current;
 
         if (!cur.isPaused && !document.hidden) {
@@ -1415,7 +1466,9 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             const ease = 1 - Math.pow(1 - t, 3);
 
             if (ra.isMoving) {
-              ra.currentYaw = ra.targetYaw;
+              if (!ra.isTurning) {
+                ra.currentYaw = ra.targetYaw;
+              }
               if (ra.isJumping) {
                 ra.jumpArc = Math.sin(t * Math.PI) * 0.72;
                 const stretch = Math.sin(t * Math.PI);
@@ -1433,7 +1486,9 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
             if (ra.isTurning) {
               ra.currentYaw = ra.fromYaw + (ra.targetYaw - ra.fromYaw) * ease;
               const turnDelta = ra.targetYaw - ra.fromYaw;
-              ra.leanAngle = Math.sin(t * Math.PI) * Math.sign(turnDelta || 1) * 0.15;
+              if (!ra.isMoving) {
+                ra.leanAngle = Math.sin(t * Math.PI) * Math.sign(turnDelta || 1) * 0.15;
+              }
             }
 
             if (ra.animProgress >= 1) {
@@ -1584,15 +1639,15 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         }
 
         if (isSoftwareGl) afterDraw(tick);
-        else frameId = requestAnimationFrame(tick);
+        else rafId = requestAnimationFrame(tick);
       };
 
-      frameId = requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
 
       return () => {
         disposed = true;
-        cancelAnimationFrame(frameId);
-        clearTimeout(frameId);
+        cancelAnimationFrame(rafId);
+        clearTimeout(timerId);
         resizeObs?.disconnect();
         window.removeEventListener('resize', handleResize);
         renderer.domElement.removeEventListener('pointerdown', onPointerDown);
@@ -1606,7 +1661,7 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         activeParticles.forEach((p) => (p.mesh.material as THREE.Material).dispose());
         robotHandles?.dispose();
         env.dispose();
-        envRT.dispose();
+        envRT?.dispose();
         renderer.dispose();
       };
     }, []);
@@ -1614,6 +1669,7 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
     // Rebuild 3D island whenever tiles, level, colorblindMode, or errorTile changes
     useEffect(() => {
       sceneApiRef.current.rebuildBoard?.();
+      sceneApiRef.current.renderOnce?.();
     }, [props.level, props.tiles, props.colorblindMode, props.errorTile]);
 
     // Reset camera smoothly when changing levels
@@ -1626,21 +1682,25 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
       api.controls.target.copy(look);
       api.controls.update();
       camCommandRef.current.active = false;
+      api.renderOnce?.();
     }, [props.level.id]);
 
     // Rebuild ghost hologram preview
     useEffect(() => {
       sceneApiRef.current.rebuildGhost?.();
+      sceneApiRef.current.renderOnce?.();
     }, [props.ghostPath, props.showGhostPath, props.level.id, props.isSimulating, props.victoryActive]);
 
     // Rebuild 3D Odibot on skin / shop gear change
     useEffect(() => {
       sceneApiRef.current.rebuildRobot?.();
+      sceneApiRef.current.renderOnce?.();
     }, [props.skinId, props.equippedItems]);
 
     // Sync sector biome and UI theme changes into 3D environment
     useEffect(() => {
       sceneApiRef.current.updateBiome?.(props.level.zoneId, props.uiTheme === 'neon');
+      sceneApiRef.current.renderOnce?.();
     }, [props.level.zoneId, props.uiTheme]);
 
     // Sync robot state changes to 3D kinematics + burst particles
@@ -1672,6 +1732,11 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         return;
       }
 
+      const prevEase = 1 - Math.pow(1 - ra.animProgress, 3);
+      const liveX = ra.fromX + (ra.gridX - ra.fromX) * prevEase;
+      const liveY = ra.fromY + (ra.gridY - ra.fromY) * prevEase;
+      const liveH = ra.fromH + (ra.gridH - ra.fromH) * prevEase;
+
       if (prev.dir !== curr.dir || ra.dir !== curr.dir) {
         ra.dir = curr.dir;
         ra.isTurning = true;
@@ -1691,15 +1756,32 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
         ra.gridY !== curr.y ||
         ra.gridH !== curr.height
       ) {
-        ra.fromX = ra.gridX;
-        ra.fromY = ra.gridY;
-        ra.fromH = ra.gridH;
-        ra.gridX = curr.x;
-        ra.gridY = curr.y;
-        ra.gridH = curr.height;
-        ra.isMoving = true;
-        ra.isJumping = props.activeAction === 'JUMP';
-        ra.animProgress = 0;
+        const manhattanDist = Math.abs(curr.x - prev.x) + Math.abs(curr.y - prev.y);
+        const isPortalWarp = manhattanDist > 1.5;
+
+        if (isPortalWarp) {
+          // Teleport cleanly without sliding linearly through empty space
+          ra.fromX = curr.x;
+          ra.fromY = curr.y;
+          ra.fromH = curr.height;
+          ra.gridX = curr.x;
+          ra.gridY = curr.y;
+          ra.gridH = curr.height;
+          ra.isMoving = false;
+          ra.isJumping = false;
+          ra.animProgress = 1;
+          ra.actionPulse = 1;
+        } else {
+          ra.fromX = liveX;
+          ra.fromY = liveY;
+          ra.fromH = liveH;
+          ra.gridX = curr.x;
+          ra.gridY = curr.y;
+          ra.gridH = curr.height;
+          ra.isMoving = true;
+          ra.isJumping = props.activeAction === 'JUMP';
+          ra.animProgress = 0;
+        }
 
         gridToWorld(
           curr.x,
@@ -1713,8 +1795,8 @@ export const ThreeArenaCanvas = forwardRef<ThreeArenaHandle, ThreeArenaCanvasPro
           _tmpVec.x,
           _tmpVec.y + 0.2,
           _tmpVec.z,
-          ra.isJumping ? 0xfacc15 : 0x22d3ee,
-          ra.isJumping ? 12 : 6
+          isPortalWarp ? 0xa855f7 : ra.isJumping ? 0xfacc15 : 0x22d3ee,
+          isPortalWarp ? 18 : ra.isJumping ? 12 : 6
         );
       }
 

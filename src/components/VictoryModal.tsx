@@ -22,11 +22,15 @@ import {
   Swords,
   Download,
   Target,
+  Flame,
+  TrendingUp,
+  Zap,
 } from 'lucide-react';
 import { PeerChallengePayload } from '../utils/challengeShare';
 
 import { AchievementBadgeStatus } from '../data/badges';
 import { BADGE_THEME_STYLES, BadgeIcon } from './BadgeIcon';
+import { getPilotLevelInfo, VictoryXpGain } from '../utils/gamification';
 
 interface VictoryModalProps {
   level: LevelDefinition;
@@ -44,6 +48,10 @@ interface VictoryModalProps {
   playerName?: string;
   bonusObjective?: BonusObjectiveDefinition | null;
   bonusAchieved?: boolean;
+  xpGain?: VictoryXpGain | null;
+  prevXp?: number;
+  newXp?: number;
+  winStreak?: number;
   uiLanguage?: UiLanguage;
   onOpenChallenge?: () => void;
   onOpenCertificate?: () => void;
@@ -69,6 +77,10 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   playerName = 'Odibot Coder',
   bonusObjective = null,
   bonusAchieved = false,
+  xpGain = null,
+  prevXp = 0,
+  newXp = 0,
+  winStreak = 0,
   uiLanguage = 'id',
   onOpenChallenge,
   onOpenCertificate,
@@ -85,12 +97,18 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   const [starSequenceDone, setStarSequenceDone] = useState(false);
   const [displayCrystals, setDisplayCrystals] = useState(0);
   const [displayBlocks, setDisplayBlocks] = useState(0);
+  const [animateXpBar, setAnimateXpBar] = useState(false);
   const [threeStarLimit, twoStarLimit] = getLevelThresholds(level);
+
+  const prevLevelInfo = useMemo(() => getPilotLevelInfo(prevXp), [prevXp]);
+  const newLevelInfo = useMemo(() => getPilotLevelInfo(newXp), [newXp]);
+  const didLevelUp = Boolean(xpGain) && newLevelInfo.level > prevLevelInfo.level;
 
   // Sequential star-filling progress & audio chimes
   useEffect(() => {
     setRevealedStars(0);
     setStarSequenceDone(false);
+    setAnimateXpBar(false);
 
     const timers: ReturnType<typeof setTimeout>[] = [];
     const targetStars = Math.max(0, Math.min(3, starsEarned));
@@ -111,7 +129,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
     timers.push(
       setTimeout(() => {
         setStarSequenceDone(true);
-        if (targetStars === 3) {
+        setAnimateXpBar(true);
+        if (targetStars === 3 || didLevelUp) {
           sounds.playAllStarsComplete();
         }
       }, completeDelay)
@@ -120,7 +139,7 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
     return () => {
       timers.forEach((t) => clearTimeout(t));
     };
-  }, [starsEarned, level.id]);
+  }, [starsEarned, level.id, didLevelUp]);
 
   // Smooth number count-up for stats
   useEffect(() => {
@@ -274,8 +293,10 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/88 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="game-panel-neon relative w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-cyan-400/40 rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.75)] p-4 sm:p-6 text-slate-100 flex flex-col animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
+    <>
+      <div className="fixed inset-0 z-40 bg-slate-950/88 backdrop-blur-sm animate-in fade-in duration-200" />
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 pointer-events-none">
+        <div className="game-panel-neon pointer-events-auto relative w-full max-w-lg max-h-[92dvh] overflow-y-auto border border-cyan-400/40 rounded-2xl shadow-[0_24px_70px_rgba(0,0,0,0.75)] p-4 sm:p-6 text-slate-100 flex flex-col [&>*]:shrink-0 animate-in zoom-in-95 slide-in-from-bottom-4 duration-300">
         {/* Glow backdrop behind stars */}
         <div
           className={`absolute top-0 left-1/2 -translate-x-1/2 w-80 h-36 blur-3xl pointer-events-none transition-all duration-500 ${
@@ -403,6 +424,74 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Pilot Level, Win Streak & XP Gain Breakdown */}
+        {xpGain && xpGain.totalGained > 0 && (
+          <div className="my-1.5 p-3 rounded-xl border border-cyan-500/35 bg-gradient-to-br from-slate-950/90 via-slate-900/90 to-cyan-950/35 text-left space-y-2">
+            {didLevelUp && (
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500/20 via-cyan-500/15 to-emerald-500/20 border border-amber-400/50 text-xs">
+                <div className="flex items-center gap-1.5 font-extrabold text-amber-200 tracking-wide">
+                  <TrendingUp className="w-4 h-4 text-amber-300 shrink-0" />
+                  <span>
+                    {isEn
+                      ? `LEVEL UP! Lv.${prevLevelInfo.level} → Lv.${newLevelInfo.level}`
+                      : `NAIK LEVEL! Lv.${prevLevelInfo.level} → Lv.${newLevelInfo.level}`}
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-cyan-200 truncate">
+                  {isEn ? newLevelInfo.rankEn : newLevelInfo.rankId}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Zap className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span className="font-bold text-white truncate">
+                  Lv.{newLevelInfo.level} · {isEn ? newLevelInfo.rankEn : newLevelInfo.rankId}
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0 font-mono tabular-nums">
+                {winStreak >= 2 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-300">
+                    <Flame className="w-3.5 h-3.5 text-orange-400" />
+                    <span>{winStreak}×</span>
+                  </span>
+                )}
+                <span className="text-xs font-extrabold text-emerald-300">
+                  +{xpGain.totalGained} XP
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="h-2 w-full rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 transition-all duration-700 ease-out"
+                  style={{
+                    width: `${
+                      animateXpBar
+                        ? newLevelInfo.progressPercent
+                        : didLevelUp
+                        ? 8
+                        : prevLevelInfo.progressPercent
+                    }%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono tabular-nums">
+                <span>
+                  {xpGain.items
+                    .map((item) => `+${item.xp} ${isEn ? item.labelEn : item.labelId}`)
+                    .join(' · ')}
+                </span>
+                <span className="shrink-0 text-cyan-300/90 ml-2">
+                  {newLevelInfo.xpIntoLevel}/{newLevelInfo.xpNeededForNext} XP
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Secondary Bonus Objective Status Card */}
         {bonusText && (
@@ -669,5 +758,6 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
         </div>
       </div>
     </div>
+    </>
   );
 };

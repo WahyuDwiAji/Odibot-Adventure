@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import { ACHIEVEMENT_BADGES, getBadgeStatuses, syncUnlockedBadges } from '../data/badges';
+import { TOTAL_LEVELS_COUNT } from '../data/constants';
 import { isValidShopItemId, sanitizeEquippedItems } from '../data/shopItems';
 import {
   LeaderboardEntry,
@@ -60,7 +61,7 @@ export function getLeaderboardMetrics(progress: UserProgress) {
   const completedMissions = clampInt(
     Object.keys(progress.completedLevels || {}).length,
     0,
-    80
+    TOTAL_LEVELS_COUNT
   );
   const totalStars = clampInt(
     Object.values(progress.completedLevels || {}).reduce(
@@ -68,7 +69,7 @@ export function getLeaderboardMetrics(progress: UserProgress) {
       0
     ),
     0,
-    240
+    TOTAL_LEVELS_COUNT * 3
   );
   const rawFastest = progress.stats?.fastestMissionMs;
   const fastestMissionMs =
@@ -118,7 +119,7 @@ export function buildUserProfilePayload(
 
   const safeCompletedLevels: Record<string, { stars: number; bestBlockCount: number }> = {};
   Object.entries(progress.completedLevels || {})
-    .slice(0, 100)
+    .slice(0, TOTAL_LEVELS_COUNT + 10)
     .forEach(([levelId, data]) => {
       if (data && typeof data === 'object') {
         safeCompletedLevels[levelId.slice(0, 32)] = {
@@ -151,14 +152,35 @@ export function buildUserProfilePayload(
       }
     });
 
+  const safeCompletedBonusLevels: Record<string, boolean> = {};
+  Object.entries(progress.completedBonusLevels || {})
+    .slice(0, TOTAL_LEVELS_COUNT + 10)
+    .forEach(([levelId, cleared]) => {
+      if (cleared === true) {
+        safeCompletedBonusLevels[levelId.slice(0, 32)] = true;
+      }
+    });
+
   const safeStats: {
     fastDebugSolves: number;
     totalPerfectRuns: number;
     fastestMissionMs?: number;
     fastestLevelTitle?: string;
+    bonusXp: number;
+    bonusStars: number;
+    bonusObjectivesCleared: number;
+    winStreak: number;
+    bestWinStreak: number;
+    firstTrySolves: number;
   } = {
     fastDebugSolves: clampInt(progress.stats?.fastDebugSolves || 0, 0, 9999),
     totalPerfectRuns: clampInt(progress.stats?.totalPerfectRuns || 0, 0, 9999),
+    bonusXp: clampInt(progress.stats?.bonusXp || 0, 0, 200000),
+    bonusStars: clampInt(progress.stats?.bonusStars || 0, 0, 150),
+    bonusObjectivesCleared: clampInt(progress.stats?.bonusObjectivesCleared || 0, 0, 999),
+    winStreak: clampInt(progress.stats?.winStreak || 0, 0, 999),
+    bestWinStreak: clampInt(progress.stats?.bestWinStreak || 0, 0, 999),
+    firstTrySolves: clampInt(progress.stats?.firstTrySolves || 0, 0, 999),
   };
 
   if (typeof progress.stats?.fastestMissionMs === 'number' && progress.stats.fastestMissionMs > 0) {
@@ -193,12 +215,13 @@ export function buildUserProfilePayload(
     email: email.trim().toLowerCase().slice(0, 120),
     displayName: sanitizeDisplayName(displayName, email),
     customSkin: normalizeSkin(progress.customSkin),
-    spentStars: clampInt(progress.spentStars || 0, 0, 240),
+    spentStars: clampInt(progress.spentStars || 0, 0, TOTAL_LEVELS_COUNT * 3 + 150),
     unlockedShopItems: safeUnlockedShopItems,
     equippedItems: safeEquippedItems,
     currentLevelId: (progress.currentLevelId || 'lvl-1-1').slice(0, 32),
     unlockedZones,
     completedLevels: safeCompletedLevels,
+    completedBonusLevels: safeCompletedBonusLevels,
     unlockedBadges: safeUnlockedBadges,
     quizScores: safeQuizScores,
     joinedRoomCode: (progress.joinedRoomCode || '').trim().toUpperCase().slice(0, 16),
@@ -240,11 +263,18 @@ export async function fetchUserCloudProgress(uid: string): Promise<Partial<UserP
         data.completedLevels && typeof data.completedLevels === 'object'
           ? data.completedLevels
           : {},
+      completedBonusLevels:
+        data.completedBonusLevels && typeof data.completedBonusLevels === 'object'
+          ? data.completedBonusLevels
+          : {},
       currentLevelId:
         typeof data.currentLevelId === 'string' ? data.currentLevelId : 'lvl-1-1',
       unlockedZones: Array.isArray(data.unlockedZones) ? data.unlockedZones : ['zone-1'],
       customSkin: normalizeSkin(data.customSkin),
-      spentStars: typeof data.spentStars === 'number' ? clampInt(data.spentStars, 0, 240) : 0,
+      spentStars:
+        typeof data.spentStars === 'number'
+          ? clampInt(data.spentStars, 0, TOTAL_LEVELS_COUNT * 3 + 150)
+          : 0,
       unlockedShopItems: Array.isArray(data.unlockedShopItems)
         ? data.unlockedShopItems.filter(isValidShopItemId)
         : [],
@@ -335,9 +365,15 @@ export function mergeUserProgress(
     new Set([...(local.unlockedShopItems || []), ...(cloud.unlockedShopItems || [])])
   ).filter(isValidShopItemId);
 
+  const mergedBonusLevels: Record<string, boolean> = {
+    ...(cloud.completedBonusLevels || {}),
+    ...(local.completedBonusLevels || {}),
+  };
+
   const base: UserProgress = {
     ...local,
     completedLevels: mergedLevels,
+    completedBonusLevels: mergedBonusLevels,
     unlockedZones: mergedZones,
     customSkin: local.customSkin || cloud.customSkin || 'CYAN',
     spentStars: Math.max(local.spentStars || 0, cloud.spentStars || 0),
@@ -358,6 +394,24 @@ export function mergeUserProgress(
       totalPerfectRuns: Math.max(
         local.stats?.totalPerfectRuns || 0,
         cloud.stats?.totalPerfectRuns || 0
+      ),
+      bonusXp: Math.max(local.stats?.bonusXp || 0, cloud.stats?.bonusXp || 0),
+      bonusStars: Math.max(local.stats?.bonusStars || 0, cloud.stats?.bonusStars || 0),
+      bonusObjectivesCleared: Math.max(
+        local.stats?.bonusObjectivesCleared || 0,
+        cloud.stats?.bonusObjectivesCleared || 0
+      ),
+      winStreak:
+        typeof local.stats?.winStreak === 'number'
+          ? local.stats.winStreak
+          : cloud.stats?.winStreak || 0,
+      bestWinStreak: Math.max(
+        local.stats?.bestWinStreak || 0,
+        cloud.stats?.bestWinStreak || 0
+      ),
+      firstTrySolves: Math.max(
+        local.stats?.firstTrySolves || 0,
+        cloud.stats?.firstTrySolves || 0
       ),
       ...(fastestMissionMs ? { fastestMissionMs, fastestLevelTitle } : {}),
     },
@@ -425,8 +479,8 @@ function mapDocToLeaderboardEntry(data: Record<string, unknown>): LeaderboardEnt
     badgeCount: clampInt(data.badgeCount, 0, ACHIEVEMENT_BADGES.length),
     fastestMissionMs: clampInt(data.fastestMissionMs, 0, 3600000),
     fastestLevelTitle: String(data.fastestLevelTitle || ''),
-    completedMissions: clampInt(data.completedMissions, 0, 80),
-    totalStars: clampInt(data.totalStars, 0, 240),
+    completedMissions: clampInt(data.completedMissions, 0, TOTAL_LEVELS_COUNT),
+    totalStars: clampInt(data.totalStars, 0, TOTAL_LEVELS_COUNT * 3),
     updatedAt,
   };
 }

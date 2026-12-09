@@ -13,6 +13,7 @@ import {
   getShopItemById,
 } from '../data/shopItems';
 import { OdibotMascot, OdibotMood } from './OdibotMascot';
+import { Odibot3DPreview } from './Odibot3DPreview';
 import { sounds } from '../utils/audio';
 import { UiLanguage } from '../utils/settings';
 import {
@@ -32,6 +33,7 @@ import {
   HelpCircle,
   Bot,
   RotateCcw,
+  Box,
 } from 'lucide-react';
 
 export { ROBOT_SKINS };
@@ -74,12 +76,22 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
   const [previewShopItemId, setPreviewShopItemId] = useState<ShopItemId | null>(null);
   const [stageMood, setStageMood] = useState<OdibotMood>('happy');
   const [justPurchasedId, setJustPurchasedId] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<'3D' | '2D'>('3D');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   useEffect(() => {
     if (!justPurchasedId) return;
     const timer = window.setTimeout(() => setJustPurchasedId(null), 1600);
     return () => window.clearTimeout(timer);
   }, [justPurchasedId]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const previewSkin = useMemo(
     () => ROBOT_SKINS.find((s) => s.id === previewSkinId) || ROBOT_SKINS[0],
@@ -168,7 +180,7 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
       onSelectSkin(skin.id);
     } else {
       sounds.playClick();
-      setStageMood('thinking');
+      setStageMood('happy');
     }
   };
 
@@ -176,11 +188,11 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
     { id: 'happy', label: isEn ? 'Happy' : 'Senang', icon: <Smile className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'excited', label: isEn ? 'Excited' : 'Semangat', icon: <Sparkles className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'shocked', label: isEn ? 'Shocked' : 'Kaget', icon: <AlertCircle className="w-3.5 h-3.5 shrink-0" /> },
-    { id: 'sleepy', label: isEn ? 'Sleepy' : 'Mengantuk', icon: <Moon className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'sleepy', label: isEn ? 'Sleepy' : 'Ngantuk', icon: <Moon className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'idle', label: isEn ? 'Normal' : 'Normal', icon: <Bot className="w-3.5 h-3.5 shrink-0" /> },
     { id: 'moving', label: isEn ? 'Fly' : 'Terbang', icon: <Rocket className="w-3.5 h-3.5 shrink-0" /> },
-    { id: 'celebrating', label: isEn ? 'Cheer' : 'Merayakan', icon: <Trophy className="w-3.5 h-3.5 shrink-0" /> },
-    { id: 'thinking', label: isEn ? 'Confused' : 'Bingung', icon: <HelpCircle className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'celebrating', label: isEn ? 'Cheer' : 'Rayakan', icon: <Trophy className="w-3.5 h-3.5 shrink-0" /> },
+    { id: 'thinking', label: isEn ? 'Curious' : 'Bingung', icon: <HelpCircle className="w-3.5 h-3.5 shrink-0" /> },
   ];
 
   const renderPrimaryInspectionAction = () => {
@@ -376,7 +388,12 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-in fade-in duration-150">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Butik Kostum Odibot"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/90 backdrop-blur-md animate-in fade-in duration-150"
+    >
       <div className="game-panel relative w-full max-w-5xl max-h-[94dvh] border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col bg-slate-950">
         {/* Top Studio Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-800/90 bg-gradient-to-r from-slate-950 via-slate-900/95 to-slate-950 gap-3 shrink-0">
@@ -443,37 +460,94 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
                 </div>
               )}
 
-              {/* Mascot + Pedestal */}
-              <div className="relative flex flex-col items-center pt-1 pb-2">
-                <OdibotMascot
-                  size="xl"
-                  skinId={previewSkin.id}
-                  equippedItems={spotlightEquipped}
-                  mood={stageMood}
-                  animated={true}
-                  className="relative z-10 drop-shadow-2xl"
-                />
-                {/* 3D Toybox Turntable Disc */}
-                <div
-                  className="-mt-2 w-44 sm:w-48 h-7 rounded-[100%] border-2 transition-all duration-300"
-                  style={{
-                    borderColor: previewSkin.accentColor,
-                    background: `radial-gradient(ellipse at center, ${previewSkin.glowColor.replace(
-                      /0\.\d+\)/,
-                      '0.48)'
-                    )}, rgba(12, 24, 54, 0.9) 74%)`,
-                    boxShadow: `0 6px 26px ${previewSkin.glowColor}`,
-                  }}
-                  aria-hidden="true"
-                />
+              {/* 3D / 2D Interactive View Switch */}
+              <div className="w-full flex items-center justify-between gap-2 mb-1">
+                <span className="text-[10px] font-mono text-sky-200/80">
+                  {previewMode === '3D' && !webglUnavailable
+                    ? isEn
+                      ? 'Drag to rotate 360°'
+                      : 'Geser untuk putar 360°'
+                    : isEn
+                    ? '2D Illustration'
+                    : 'Ilustrasi 2D'}
+                </span>
+                {!webglUnavailable && (
+                  <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-950/90 border border-slate-700/80">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        setPreviewMode('3D');
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                        previewMode === '3D'
+                          ? 'bg-cyan-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      <Box className="w-3 h-3" />
+                      <span>3D</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        setPreviewMode('2D');
+                      }}
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                        previewMode === '2D'
+                          ? 'bg-cyan-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      2D
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {/* Mascot + Pedestal */}
+              {previewMode === '3D' && !webglUnavailable ? (
+                <div className="w-full h-48 sm:h-52 relative">
+                  <Odibot3DPreview
+                    skinId={previewSkin.id}
+                    equippedItems={spotlightEquipped}
+                    mood={stageMood}
+                    onWebglUnavailable={() => setWebglUnavailable(true)}
+                  />
+                </div>
+              ) : (
+                <div className="relative flex flex-col items-center pt-1 pb-2">
+                  <OdibotMascot
+                    size="xl"
+                    skinId={previewSkin.id}
+                    equippedItems={spotlightEquipped}
+                    mood={stageMood}
+                    animated={true}
+                    className="relative z-10 drop-shadow-2xl"
+                  />
+                  {/* 3D Toybox Turntable Disc */}
+                  <div
+                    className="-mt-2 w-44 sm:w-48 h-7 rounded-[100%] border-2 transition-all duration-300"
+                    style={{
+                      borderColor: previewSkin.accentColor,
+                      background: `radial-gradient(ellipse at center, ${previewSkin.glowColor.replace(
+                        /0\.\d+\)/,
+                        '0.48)'
+                      )}, rgba(12, 24, 54, 0.9) 74%)`,
+                      boxShadow: `0 6px 26px ${previewSkin.glowColor}`,
+                    }}
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
 
               {/* 8-Expression & Pose Tester Grid */}
               <div className="w-full mt-3 pt-3 border-t border-slate-700/70">
                 <div className="text-[11px] font-semibold text-sky-200/85 text-center mb-2">
                   {isEn ? 'Test 3D Expressions & Poses' : 'Uji 8 Ekspresi & Pose 3D Odibot'}
                 </div>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {poseButtons.map((pose) => {
                     const isActive = stageMood === pose.id;
                     return (
@@ -481,14 +555,14 @@ export const SkinSelectorModal: React.FC<SkinSelectorModalProps> = ({
                         key={pose.id}
                         type="button"
                         onClick={() => handlePoseTest(pose.id)}
-                        className={`min-h-[38px] px-1.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                        className={`min-h-[38px] px-1.5 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
                           isActive
                             ? 'bg-cyan-400/25 text-cyan-100 border border-cyan-300/70 shadow-sm'
                             : 'bg-slate-900/90 text-slate-300 border border-slate-700/80 hover:border-sky-400/60 hover:text-white'
                         }`}
                       >
                         {pose.icon}
-                        <span className="truncate">{pose.label}</span>
+                        <span>{pose.label}</span>
                       </button>
                     );
                   })}

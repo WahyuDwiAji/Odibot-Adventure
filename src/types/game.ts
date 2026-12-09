@@ -333,6 +333,12 @@ export interface UserProgress {
     totalPerfectRuns?: number;
     fastestMissionMs?: number;
     fastestLevelTitle?: string;
+    bonusXp?: number;
+    bonusStars?: number;
+    bonusObjectivesCleared?: number;
+    winStreak?: number;
+    bestWinStreak?: number;
+    firstTrySolves?: number;
   };
 }
 

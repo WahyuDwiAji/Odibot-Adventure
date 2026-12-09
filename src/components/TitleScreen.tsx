@@ -5,10 +5,13 @@ import { TitleCodingWallpaper } from './TitleCodingWallpaper';
 import { PWAInstallButton } from './PWAInstallButton';
 import { getTitleBackgroundTheme } from '../utils/titleThemes';
 import { UiThemeMode } from '../utils/settings';
-import { EquippedShopItems, RobotSkinId } from '../types/game';
+import { EducationStage, EquippedShopItems, RobotSkinId } from '../types/game';
 import { ROBOT_SKINS } from '../data/skins';
-import heroBackdropImg from '../assets/images/odibot_hero_backdrop_1796482648373.jpg';
+import { EDUCATION_STAGES, EDUCATION_STAGE_META } from '../data/curriculumCpAtp';
 import showcaseBayImg from '../assets/images/odibot_showcase_bay_1796482648232.jpg';
+
+const SPACE_STATION_PANORAMA_BG =
+  '/assets/aistudio/Panorama_Stasiun_Luar_Angkasa_Futuristis_7f1afdc9.png';
 import {
   loadAiLabModal,
   loadCertificateModal,
@@ -43,6 +46,8 @@ import {
   Star,
   ChevronRight,
   Swords,
+  Flame,
+  Gift,
 } from 'lucide-react';
 
 interface TitleScreenProps {
@@ -78,8 +83,20 @@ interface TitleScreenProps {
   totalStars?: number;
   unlockedBadgesCount?: number;
   totalBadgesCount?: number;
+  pilotLevel?: number;
+  pilotRank?: string;
+  pilotXp?: number;
+  pilotXpPercent?: number;
+  winStreak?: number;
+  claimableQuestsCount?: number;
   dailyCompletedToday?: boolean;
   dailyStreak?: number;
+  selectedStage?: EducationStage;
+  onSelectStage?: (stage: EducationStage) => void;
+  stageProgressMap?: Record<
+    EducationStage,
+    { completed: number; total: number; stars: number; maxStars: number; percent: number }
+  >;
   uiLanguage?: 'id' | 'en';
   uiTheme?: UiThemeMode;
   onToggleUiTheme?: () => void;
@@ -112,9 +129,18 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
   totalLevels,
   totalStars = 0,
   unlockedBadgesCount = 0,
-  totalBadgesCount = 10,
+  totalBadgesCount = 20,
+  pilotLevel = 1,
+  pilotRank: pilotRankProp,
+  pilotXp = 0,
+  pilotXpPercent = 0,
+  winStreak = 0,
+  claimableQuestsCount = 0,
   dailyCompletedToday = false,
   dailyStreak = 0,
+  selectedStage = 'SD',
+  onSelectStage,
+  stageProgressMap,
   uiLanguage = 'id',
   uiTheme = 'neon',
   onToggleUiTheme,
@@ -175,52 +201,59 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
     [currentSkin]
   );
 
+  const activeStageMeta = EDUCATION_STAGE_META[selectedStage];
+  const activeStageStats = stageProgressMap?.[selectedStage];
+  const stageCompleted = activeStageStats?.completed ?? completedCount;
+  const stageTotal = activeStageStats?.total ?? totalLevels;
+  const stagePct =
+    activeStageStats?.percent ??
+    Math.min(100, Math.round((completedCount / Math.max(1, totalLevels)) * 100));
+
   const completionPct = useMemo(
     () => Math.min(100, Math.round((completedCount / Math.max(1, totalLevels)) * 100)),
     [completedCount, totalLevels]
   );
 
   const pilotRank = useMemo(() => {
+    if (pilotRankProp) return pilotRankProp;
     if (completionPct >= 90) return isEn ? 'Grandmaster Architect' : 'Grandmaster KA';
     if (completionPct >= 60) return isEn ? 'Senior Systems Pilot' : 'Arsitek Kode';
     if (completionPct >= 25) return isEn ? 'Circuit Navigator' : 'Pilot Sirkuit';
     return isEn ? 'Logic Cadet' : 'Kadet Logika';
-  }, [completionPct, isEn]);
+  }, [pilotRankProp, completionPct, isEn]);
 
-  const hasProgress = completedCount > 0 && completedCount < totalLevels;
-  const nextLevelNumber = Math.min(totalLevels, completedCount + 1);
+  const hasStageProgress = stageCompleted > 0 && stageCompleted < stageTotal;
   const primaryStartLabel = isEn
-    ? hasProgress
-      ? `Continue Mission (Lv ${nextLevelNumber})`
-      : 'Start Coding Mission'
-    : hasProgress
-    ? `Lanjutkan Misi (Lv ${nextLevelNumber})`
-    : 'Mulai Misi Koding';
+    ? hasStageProgress
+      ? `Continue ${selectedStage} (${stageCompleted}/${stageTotal})`
+      : `Start ${selectedStage} (${activeStageMeta.faseLabel})`
+    : hasStageProgress
+    ? `Lanjut Misi ${selectedStage} (${stageCompleted}/${stageTotal})`
+    : `Mulai Misi ${selectedStage} (${activeStageMeta.faseLabel})`;
 
   return (
     <div
-      className="relative w-full min-h-[100dvh] lg:h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto lg:overflow-hidden select-none transition-colors duration-700"
+      className="relative w-full h-[100dvh] text-slate-100 flex flex-col justify-between overflow-y-auto overflow-x-hidden lg:overflow-hidden select-none transition-colors duration-700"
       style={{ backgroundColor: isNeon ? '#03050C' : bgTheme.baseBg }}
     >
-      {/* Bespoke Studio Key-Art Game Backdrop */}
+      {/* Futuristic Space Station Panorama Main Backdrop */}
       {heroImgOk && (
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <img
-            src={heroBackdropImg}
-            alt=""
+            src={SPACE_STATION_PANORAMA_BG}
+            alt="Panorama Stasiun Luar Angkasa Futuristis"
             aria-hidden="true"
-            referrerPolicy="no-referrer"
             onError={() => setHeroImgOk(false)}
             className={`w-full h-full object-cover object-center transition-opacity duration-700 ${
-              isNeon ? 'opacity-35 saturate-110' : 'opacity-25 saturate-90'
+              isNeon ? 'opacity-85 saturate-110' : 'opacity-75 saturate-100'
             }`}
           />
           <div
             className="absolute inset-0"
             style={{
               background: isNeon
-                ? 'linear-gradient(180deg, rgba(3,5,12,0.88) 0%, rgba(3,5,12,0.58) 46%, rgba(3,5,12,0.92) 100%)'
-                : 'linear-gradient(180deg, rgba(2,6,23,0.9) 0%, rgba(2,6,23,0.65) 48%, rgba(2,6,23,0.94) 100%)',
+                ? 'linear-gradient(180deg, rgba(3,6,18,0.62) 0%, rgba(3,6,18,0.22) 42%, rgba(3,6,18,0.68) 100%)'
+                : 'linear-gradient(180deg, rgba(2,6,23,0.68) 0%, rgba(2,6,23,0.32) 44%, rgba(2,6,23,0.74) 100%)',
             }}
           />
         </div>
@@ -231,30 +264,30 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
         className="absolute inset-0 pointer-events-none transition-all duration-700"
         style={{
           backgroundImage: isNeon
-            ? `radial-gradient(ellipse 84% 55% at 50% -10%, rgba(34, 211, 238, 0.28), transparent), radial-gradient(ellipse 52% 48% at 12% 30%, rgba(192, 132, 252, 0.16), transparent), radial-gradient(ellipse 46% 42% at 88% 28%, rgba(16, 185, 129, 0.16), transparent)`
+            ? `radial-gradient(ellipse 84% 55% at 50% -10%, rgba(34, 211, 238, 0.22), transparent), radial-gradient(ellipse 52% 48% at 12% 30%, rgba(192, 132, 252, 0.14), transparent)`
             : `radial-gradient(ellipse 80% 60% at 50% -10%, ${bgTheme.topGlowColor}, transparent)`,
         }}
       />
 
       {isNeon && (
-        <div className="absolute inset-x-0 bottom-0 h-[44%] odibot-neon-horizon-wrap pointer-events-none opacity-80">
+        <div className="absolute inset-x-0 bottom-0 h-[44%] odibot-neon-horizon-wrap pointer-events-none opacity-25">
           <div className="odibot-neon-horizon" />
-          <div className="absolute inset-x-0 top-0 h-[2px] odibot-neon-horizon-line opacity-70" />
+          <div className="absolute inset-x-0 top-0 h-[2px] odibot-neon-horizon-line opacity-45" />
         </div>
       )}
 
       {/* Subtle Animated Coding Rain Overlay */}
-      <div className="absolute inset-0 pointer-events-none opacity-65">
+      <div className="absolute inset-0 pointer-events-none opacity-25">
         <TitleCodingWallpaper theme={bgTheme} uiTheme={uiTheme} />
       </div>
 
-      {/* Balanced Contrast Readability Scrim */}
+      {/* Balanced Contrast Readability Scrim (focused behind left hero copy) */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage: isNeon
-            ? 'radial-gradient(ellipse 75% 60% at 38% 45%, rgba(3, 5, 12, 0.72) 0%, rgba(3, 5, 12, 0.34) 68%, transparent 100%)'
-            : 'radial-gradient(ellipse 75% 60% at 38% 45%, rgba(2, 6, 23, 0.65) 0%, rgba(2, 6, 23, 0.28) 68%, transparent 100%)',
+            ? 'radial-gradient(ellipse 68% 58% at 28% 42%, rgba(3, 6, 18, 0.56) 0%, rgba(3, 6, 18, 0.22) 65%, transparent 100%)'
+            : 'radial-gradient(ellipse 68% 58% at 28% 42%, rgba(2, 6, 23, 0.58) 0%, rgba(2, 6, 23, 0.24) 65%, transparent 100%)',
         }}
       />
 
@@ -320,6 +353,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   <span className="font-mono text-[11px] text-amber-300 tabular-nums">
                     {unlockedBadgesCount}/{totalBadgesCount}
                   </span>
+                  {claimableQuestsCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 tabular-nums">
+                      <Gift className="w-3.5 h-3.5 text-emerald-300" />
+                      +{claimableQuestsCount}
+                    </span>
+                  )}
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 hidden sm:inline" />
                 </>
               ) : (
@@ -329,6 +368,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   <span className="font-mono text-[11px] text-amber-300 tabular-nums">
                     {unlockedBadgesCount}/{totalBadgesCount}
                   </span>
+                  {claimableQuestsCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300 tabular-nums">
+                      <Gift className="w-3.5 h-3.5 text-emerald-300" />
+                      +{claimableQuestsCount}
+                    </span>
+                  )}
                 </>
               )}
             </button>
@@ -519,7 +564,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
       </header>
 
       {/* Main Studio Hero & Interactive Mode Deck */}
-      <main className="relative z-10 flex-1 flex flex-col justify-center w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 gap-4 lg:gap-5 min-h-0">
+      <main className="relative z-10 flex-1 flex flex-col justify-start lg:justify-center w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-5 gap-4 lg:gap-5 shrink-0 lg:shrink lg:min-h-0">
         {/* 2-Column Balanced Studio Hero Stage */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-7 items-stretch">
           {/* Left Hero Column: Title Lockup, Campaign Save Slot & Primary CTAs */}
@@ -543,61 +588,120 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 </span>
               </h1>
 
-              <p className="text-xs sm:text-sm xl:text-base text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
                 {isEn ? (
                   <>
-                    Master sequencing, loops, functions, logic gates, and debugging from{' '}
-                    <span className="text-emerald-300 font-semibold">Easy</span> to{' '}
-                    <span className="text-purple-300 font-semibold">Master</span> on desktop or mobile.
+                    Curriculum-aligned missions across{' '}
+                    <span className="text-emerald-300 font-semibold">SD (Phase C Gr 5–6)</span>,{' '}
+                    <span className="text-cyan-300 font-semibold">SMP (Phase D)</span>, and{' '}
+                    <span className="text-purple-300 font-semibold">SMA (Phase E–F)</span>.
                   </>
                 ) : (
                   <>
-                    Taklukkan {totalLevels} misi algoritma dari{' '}
-                    <span className="text-emerald-300 font-semibold">Mudah</span> hingga{' '}
-                    <span className="text-purple-300 font-semibold">Master</span> — susun balok kode atau tulis Python langsung.
+                    Misi terpisah per jenjang CP &amp; ATP:{' '}
+                    <span className="text-emerald-300 font-semibold">SD (Fase C Kls 5–6)</span>,{' '}
+                    <span className="text-cyan-300 font-semibold">SMP (Fase D)</span>, &amp;{' '}
+                    <span className="text-purple-300 font-semibold">SMA (Fase E–F)</span>.
                   </>
                 )}
               </p>
             </div>
 
+            {/* 3-Stage Curriculum Switcher: SD (Fase C) · SMP (Fase D) · SMA (Fase E–F) */}
+            {onSelectStage && (
+              <div className="grid grid-cols-3 gap-2">
+                {EDUCATION_STAGES.map((stage) => {
+                  const sMeta = EDUCATION_STAGE_META[stage];
+                  const sStats = stageProgressMap?.[stage];
+                  const isActive = selectedStage === stage;
+                  return (
+                    <button
+                      key={stage}
+                      type="button"
+                      onClick={() => {
+                        sounds.playClick();
+                        onSelectStage(stage);
+                      }}
+                      style={
+                        isActive
+                          ? {
+                              borderColor: `${sMeta.accentHex}cc`,
+                              boxShadow: `0 6px 20px -10px ${sMeta.accentHex}88`,
+                            }
+                          : undefined
+                      }
+                      className={`relative rounded-xl border px-2.5 py-2 text-left transition-all cursor-pointer overflow-hidden ${
+                        isActive
+                          ? 'bg-slate-900/95 text-white'
+                          : 'bg-slate-950/70 border-slate-800/90 text-slate-400 hover:text-white hover:border-slate-700'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-x-0 top-0 h-[2.5px] ${
+                          isActive ? 'opacity-100' : 'opacity-35'
+                        }`}
+                        style={{ backgroundColor: sMeta.accentHex }}
+                      />
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-display font-extrabold text-xs sm:text-sm text-white truncate">
+                          Anak {sMeta.shortLabel}
+                        </span>
+                        {sStats && (
+                          <span className="font-mono text-[10px] font-bold text-slate-300 tabular-nums shrink-0">
+                            {sStats.completed}/{sStats.total}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className="text-[10px] font-semibold truncate mt-0.5"
+                        style={{ color: sMeta.accentHex }}
+                      >
+                        {sMeta.faseLabel} · {stage === 'SD' ? 'Kls 5–6' : stage === 'SMP' ? 'Kls 7–9' : 'Kls 10–12'}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Campaign Save-Slot Telemetry Strip */}
             <div
-              className={`game-card-interactive rounded-2xl border p-3.5 sm:p-4 backdrop-blur-md transition-colors ${
+              className={`game-card-interactive rounded-2xl border p-3 sm:p-3.5 backdrop-blur-md transition-colors ${
                 isNeon
                   ? 'game-panel-neon border-cyan-500/40'
                   : 'game-panel border-slate-800/95'
               }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2.5">
-                <div className="flex items-center gap-2.5 sm:gap-4 tabular-nums flex-wrap">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+                <div className="flex items-center gap-2 sm:gap-3 tabular-nums flex-wrap">
                   <span className="font-display font-bold text-cyan-300 tracking-tight">
-                    {pilotRank}
+                    Lv.{pilotLevel} · {pilotRank}
                   </span>
                   <span className="text-slate-700" aria-hidden="true">·</span>
                   <div>
-                    <span className="text-slate-400">{isEn ? 'Missions:' : 'Misi:'} </span>
+                    <span className="text-slate-400">{activeStageMeta.shortLabel}: </span>
                     <span className="font-mono font-bold text-white">
-                      {completedCount}/{totalLevels}
+                      {stageCompleted}/{stageTotal}
                     </span>
                   </div>
                   <span className="text-slate-700" aria-hidden="true">·</span>
                   <div className="flex items-center gap-1">
                     <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                     <span className="font-mono font-bold text-amber-300">{totalStars}</span>
-                    <span className="text-slate-400 hidden min-[420px]:inline">
-                      {isEn ? 'Stars' : 'Bintang'}
-                    </span>
                   </div>
-                  <span className="text-slate-700 hidden sm:inline" aria-hidden="true">·</span>
-                  <div className="hidden sm:block">
-                    <span className="text-slate-400">{isEn ? 'Badges:' : 'Lencana:'} </span>
-                    <span className="font-mono font-bold text-emerald-300">
-                      {unlockedBadgesCount}/{totalBadgesCount}
-                    </span>
-                  </div>
+                  {winStreak >= 2 && (
+                    <>
+                      <span className="text-slate-700" aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-orange-300">
+                        <Flame className="w-3.5 h-3.5 text-orange-400" />
+                        {winStreak}×
+                      </span>
+                    </>
+                  )}
                 </div>
                 <span className="font-mono text-[11px] font-bold text-cyan-300 tabular-nums">
-                  {completionPct}%
+                  {stagePct}%
                 </span>
               </div>
               <div className="relative h-2.5 w-full rounded-full bg-slate-950/95 border border-slate-800 overflow-hidden">
@@ -607,7 +711,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                       ? 'bg-gradient-to-r from-cyan-400 via-emerald-400 to-teal-300 shadow-[0_0_14px_rgba(34,211,238,0.68)]'
                       : 'bg-gradient-to-r from-cyan-500 to-blue-500'
                   }`}
-                  style={{ width: `${Math.max(4, completionPct)}%` }}
+                  style={{ width: `${Math.max(4, stagePct)}%` }}
                 />
                 {/* Subtle campaign milestone tick notches */}
                 <div className="absolute inset-0 flex justify-evenly pointer-events-none" aria-hidden="true">
@@ -615,6 +719,36 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                   <span className="w-px h-full bg-slate-950/60" />
                   <span className="w-px h-full bg-slate-950/60" />
                 </div>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                <span className="font-mono text-slate-400">
+                  {pilotXp} XP ({pilotXpPercent}% → Lv.{pilotLevel + 1})
+                </span>
+                {onOpenGoogleLogin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      onOpenGoogleLogin();
+                    }}
+                    className={`font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                      claimableQuestsCount > 0
+                        ? 'text-emerald-300 hover:text-emerald-200'
+                        : 'text-cyan-300/90 hover:text-cyan-200'
+                    }`}
+                  >
+                    <Gift className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {claimableQuestsCount > 0
+                        ? isEn
+                          ? `${claimableQuestsCount} Daily Quest Reward Ready!`
+                          : `${claimableQuestsCount} Target Harian Siap Klaim!`
+                        : isEn
+                        ? 'Daily Quests & Badges'
+                        : 'Target Harian & Lencana'}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -661,7 +795,11 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
                 }`}
               >
                 <OdibotModeIcon name="MISSIONS" className="w-4 h-4 text-cyan-300 shrink-0" />
-                <span>{isEn ? `Select Missions (${totalLevels})` : `Pilih Misi (${totalLevels})`}</span>
+                <span>
+                  {isEn
+                    ? `${selectedStage} Missions (${stageTotal})`
+                    : `Pilih Misi ${selectedStage} (${stageTotal})`}
+                </span>
               </button>
 
               {onOpenDailyChallenge && (
@@ -869,7 +1007,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = React.memo(({
             </ModeIconBadge>
             <div className="min-w-0 flex-1">
               <div className="text-xs sm:text-[13px] font-bold text-white group-hover:text-rose-300 transition-colors truncate font-display">
-                {isEn ? 'Bug Detective (10 Lv)' : 'Detektif Bug (10 Level)'}
+                {isEn ? 'Bug Detective (21 Lv)' : 'Detektif Bug (21 Level)'}
               </div>
               <div className="text-[11px] text-slate-400 truncate">
                 {isEn ? 'Fix broken code lines' : 'Perbaiki baris kode yang rusak'}

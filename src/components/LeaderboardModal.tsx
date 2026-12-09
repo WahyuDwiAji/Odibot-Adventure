@@ -18,6 +18,11 @@ import { sounds } from '../utils/audio';
 import { TOTAL_LEVELS_COUNT } from '../data/constants';
 import { ACHIEVEMENT_BADGES } from '../data/badges';
 import {
+  computePilotXp,
+  estimateLeaderboardPilotLevel,
+  getPilotLevelInfo,
+} from '../utils/gamification';
+import {
   Award,
   Bot,
   Crown,
@@ -63,6 +68,10 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 
   const currentUid = auth.currentUser?.uid || progress.userProfile?.uid;
   const localMetrics = useMemo(() => getLeaderboardMetrics(progress), [progress]);
+  const myLevelInfo = useMemo(
+    () => getPilotLevelInfo(computePilotXp(progress)),
+    [progress]
+  );
 
   useEffect(() => {
     setIsLoading(true);
@@ -273,7 +282,7 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
           <div className="p-3.5 rounded-xl bg-gradient-to-r from-slate-950 to-slate-900 border border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-slate-400">
-                Pencapaian Kamu Saat Ini
+                Pencapaian Kamu Saat Ini · Lv.{myLevelInfo.level} {myLevelInfo.rankId}
               </div>
               <div className="text-sm font-bold text-white truncate">
                 {progress.userProfile?.displayName || 'Penjelajah Lokal (Belum Masuk Google)'}
@@ -374,8 +383,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                           <div className="text-xs sm:text-sm font-bold text-white truncate">
                             {entry.displayName}
                           </div>
-                          <div className="text-[10px] text-slate-400 truncate">
-                            {entry.completedMissions} Misi · ⭐ {entry.totalStars}
+                          <div className="text-[10px] text-slate-400 truncate font-mono tabular-nums">
+                            Lv.{estimateLeaderboardPilotLevel(entry).level} · {entry.completedMissions} Misi · ⭐ {entry.totalStars}
                           </div>
                         </div>
                       </div>
@@ -449,8 +458,8 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate">
-                            {entry.completedMissions}/{TOTAL_LEVELS_COUNT} Misi
+                          <div className="text-[11px] text-slate-400 truncate font-mono tabular-nums">
+                            Lv.{estimateLeaderboardPilotLevel(entry).level} · {entry.completedMissions}/{TOTAL_LEVELS_COUNT} Misi
                             {entry.fastestLevelTitle && sortMode === 'SPEED'
                               ? ` · Rekor: ${entry.fastestLevelTitle}`
                               : ''}

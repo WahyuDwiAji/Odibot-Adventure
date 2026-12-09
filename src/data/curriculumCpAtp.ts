@@ -1,10 +1,15 @@
 import { ALL_LEVELS } from './levels';
 import { EducationStage, LevelDefinition, UserProgress } from '../types/game';
 
-export type CurriculumFase = 'FASE_B' | 'FASE_C' | 'FASE_D' | 'FASE_E' | 'FASE_F';
+/**
+ * Kurikulum Merdeka Koding & Kecerdasan Artifisial (KA):
+ * - SD / MI: HANYA Fase C (Kelas 5 & 6 SD)
+ * - SMP / MTs: Fase D (Kelas 7–9 SMP)
+ * - SMA / SMK / MA: Fase E (Kelas 10) & Fase F (Kelas 11–12)
+ */
+export type CurriculumFase = 'FASE_C' | 'FASE_D' | 'FASE_E' | 'FASE_F';
 
 export const ALL_CURRICULUM_FASES: CurriculumFase[] = [
-  'FASE_B',
   'FASE_C',
   'FASE_D',
   'FASE_E',
@@ -31,13 +36,13 @@ export const EDUCATION_STAGE_META: Record<EducationStage, EducationStageMeta> = 
     id: 'SD',
     label: 'Sekolah Dasar (SD / MI)',
     shortLabel: 'SD',
-    gradeRange: 'Kelas 3–6 SD',
-    faseLabel: 'Fase B & Fase C',
-    phases: ['FASE_B', 'FASE_C'],
+    gradeRange: 'Kelas 5–6 SD',
+    faseLabel: 'Fase C',
+    phases: ['FASE_C'],
     accentHex: '#10B981',
-    tagline: 'Runtunan Gerak, Loop Dasar & Agen Sensor',
+    tagline: 'Runtunan, Variabel, Loop For/While & Agen Sensor KA',
     description:
-      'Dirancang bertahap untuk anak SD: mulai dari urutan perintah langkah demi langkah, saklar sederhana, perulangan For dasar, hingga pengenalan agen sensor warna dan mendorong peti.',
+      'Sesuai Kurikulum Merdeka, mata pelajaran Koding & KA jenjang SD dimulai pada Fase C (Kelas 5–6): meliputi runtunan langkah, variabel baterai, saklar biner, perulangan efisien, pengenalan daftar/fungsi dasar, mendorong peti, serta agen sensor warna.',
     defaultLevelId: 'lvl-1-1',
   },
   SMP: {
@@ -50,8 +55,8 @@ export const EDUCATION_STAGE_META: Record<EducationStage, EducationStageMeta> = 
     accentHex: '#06B6D4',
     tagline: 'Struktur Data List, Fungsi Modular F1/F2 & Debugging',
     description:
-      'Memperdalam berpikir komputasional SMP Fase D: perulangan bersyarat While, pengindeksan Array/List, dekomposisi subrutin fungsi F1/F2, portal, dan laboratorium debugging kode.',
-    defaultLevelId: 'lvl-2-6',
+      'Memperdalam berpikir komputasional SMP Fase D (Kelas 7–9): struktur data List/Array berindeks, dekomposisi subrutin modular F1 & F2, sensor ganda, portal koordinat, serta laboratorium debugging kode.',
+    defaultLevelId: 'lvl-2-7',
   },
   SMA: {
     id: 'SMA',
@@ -63,7 +68,7 @@ export const EDUCATION_STAGE_META: Record<EducationStage, EducationStageMeta> = 
     accentHex: '#A855F7',
     tagline: 'Python 3, Logika AND/OR/NOT, Pohon Keputusan & Pathfinding KA',
     description:
-      'Menantang siswa SMA/SMK dengan algoritma efisien & pemrograman Python, array 2D, gerbang logika majemuk AND/OR/NOT, manajemen energi surya, serta arena ekspedisi 12×8 skala besar.',
+      'Menantang siswa SMA/SMK pada Fase E (Kelas 10) dan Fase F (Kelas 11–12): transisi teks Python 3, array 2D, gerbang logika majemuk AND/OR/NOT, pohon keputusan KA, serta ekspedisi pathfinding arena 12×8.',
     defaultLevelId: 'lvl-2-10',
   },
 };
@@ -79,25 +84,15 @@ export interface CurriculumFaseMeta {
 }
 
 export const CURRICULUM_FASE_META: Record<CurriculumFase, CurriculumFaseMeta> = {
-  FASE_B: {
-    fase: 'FASE_B',
-    stage: 'SD',
-    label: 'Fase B',
-    shortLabel: 'Fase B (SD 3–4)',
-    jenjang: 'SD / MI Kelas 3–4',
-    fokus: 'Berpikir Komputasional Awal, Runtunan Gerak & Pola Sederhana',
-    cpUmum:
-      'Peserta didik mampu menyusun serangkaian langkah instruksi terurut (algoritma sekuensial) untuk mengarahkan objek pada bidang berpetak, mengenal konsep belok dan lompat rintangan, serta mengenali pola langkah berulang sederhana.',
-  },
   FASE_C: {
     fase: 'FASE_C',
     stage: 'SD',
     label: 'Fase C',
     shortLabel: 'Fase C (SD 5–6)',
     jenjang: 'SD / MI Kelas 5–6',
-    fokus: 'Variabel Baterai, Perulangan Terhitung (For), & Literasi KA Dasar',
+    fokus: 'Berpikir Komputasional, Literasi Digital, & Literasi-Etika KA Dasar',
     cpUmum:
-      'Peserta didik mampu memahami permasalahan logis sehari-hari, menerapkan pemikiran komputasional untuk mengoptimalkan urutan dengan perulangan (For Loop), melacak perubahan state variabel sederhana, serta mengenal agen cerdas berbasis sensor warna dan aturan Jika–Maka.',
+      'Sesuai CP Koding & Kecerdasan Artifisial (KKA) Fase C SD/MI Kelas 5–6: peserta didik mampu memahami permasalahan sederhana dalam kehidupan sehari-hari dan menyelesaikannya dengan berpikir komputasional (dekomposisi, pola, abstraksi, algoritma runtunan dan loop For/While), mengelola data/antrean daftar terurut & variabel baterai/saklar, serta memahami cara kerja agen KA berbasis sensor warna/halangan, aturan Jika–Maka, dan kualitas input data ("Garbage In, Garbage Out").',
   },
   FASE_D: {
     fase: 'FASE_D',
@@ -105,9 +100,9 @@ export const CURRICULUM_FASE_META: Record<CurriculumFase, CurriculumFaseMeta> = 
     label: 'Fase D',
     shortLabel: 'Fase D (SMP 7–9)',
     jenjang: 'SMP / MTs Kelas 7–9',
-    fokus: 'Struktur Data List/Array, Dekomposisi Fungsi Modular, & Debugging',
+    fokus: 'Algoritma & Pemrograman Modular, Analisis Data, Literasi & Etika KA',
     cpUmum:
-      'Peserta didik mampu menerapkan berpikir komputasional untuk menghasilkan solusi efisien menggunakan struktur data diskrit (List/Array berindeks), dekomposisi masalah menjadi subrutin fungsi (F1/F2), perulangan bersyarat (While), serta menelusuri jejak eksekusi dan memperbaiki bug program.',
+      'Sesuai CP Koding & Kecerdasan Artifisial (KKA) Fase D SMP/MTs Kelas 7–9: peserta didik mampu menerapkan berpikir komputasional untuk menghasilkan solusi efisien menggunakan struktur data diskrit (List/Array berindeks & antrean FIFO), dekomposisi subrutin modular F1/F2, percabangan selektif, pengujian & debugging program lewat Trace Table, serta memahami etika, keselamatan (safety guardrail), dan kualitas data input sistem KA.',
   },
   FASE_E: {
     fase: 'FASE_E',
@@ -115,9 +110,9 @@ export const CURRICULUM_FASE_META: Record<CurriculumFase, CurriculumFaseMeta> = 
     label: 'Fase E',
     shortLabel: 'Fase E (SMA 10)',
     jenjang: 'SMA / SMK / MA Kelas 10',
-    fokus: 'Transisi Python 3, Optimasi Algoritma, & Logika Boolean Majemuk',
+    fokus: 'Algoritma Python 3, Analisis Data, Logika Boolean & Etika Sistem KA',
     cpUmum:
-      'Peserta didik mampu merancang dan menganalisis strategi algoritmik yang efisien dalam bahasa pemrograman prosedural/teks (Python 3), mengolah array multi-dimensi, serta memadukan operator logika Boolean (AND, OR, NOT) untuk pengambilan keputusan dinamis.',
+      'Sesuai CP Koding & Kecerdasan Artifisial (KKA) Fase E SMA/SMK Kelas 10: peserta didik mampu merancang dan menganalisis strategi algoritmik efisien dalam bahasa pemrograman prosedural/teks (Python 3), mengolah array 2D, memadukan operator Boolean majemuk (AND, OR, NOT), serta merancang sistem berbasis KA yang memperhatikan analisis data, keamanan berlapis, dan etika digital.',
   },
   FASE_F: {
     fase: 'FASE_F',
@@ -125,9 +120,9 @@ export const CURRICULUM_FASE_META: Record<CurriculumFase, CurriculumFaseMeta> = 
     label: 'Fase F',
     shortLabel: 'Fase F (SMA 11–12)',
     jenjang: 'SMA / SMK / MA Kelas 11–12',
-    fokus: 'Rekayasa Sistem Otonom, Pohon Keputusan KA, & Heuristik Pathfinding',
+    fokus: 'Rekayasa Sistem KA, Pohon Keputusan, Heuristik & Keamanan Siber',
     cpUmum:
-      'Peserta didik mampu merekayasa arsitektur solusi modular kompleks berskala besar, membangun pohon keputusan bercabang (Nested Decision Tree) berbasis gerbang logika majemuk pada sistem Kecerdasan Artifisial, serta menyusun navigasi efisien pada grid luas multi-kendala.',
+      'Sesuai CP Koding & Kecerdasan Artifisial (KKA) Fase F SMA/SMK Kelas 11–12: peserta didik mampu merekayasa solusi otonom berskala besar, membangun pohon keputusan bertingkat (Nested Decision Tree), menerapkan heuristik pencarian jalur pada grid 12×8, serta menjamin keandalan, pemulihan daya (fault tolerance), keamanan firewall, dan audit profesional sistem KA.',
   },
 };
 
@@ -148,63 +143,36 @@ export interface CpAtpItem {
 
 export const CP_ATP_ITEMS: CpAtpItem[] = [
   // =========================================================================
-  // JENJANG SD / MI — FASE B (Kelas 3–4) & FASE C (Kelas 5–6) — 22 Misi
+  // JENJANG SD / MI — HANYA FASE C (Kelas 5–6 SD) — 50 Misi
   // =========================================================================
-  {
-    code: 'ATP-B.1',
-    stage: 'SD',
-    fase: 'FASE_B',
-    jenjang: 'Kelas 3–4 SD',
-    elemen: 'Berpikir Komputasional (BK): Runtunan Dasar',
-    cpSummary:
-      'Menyusun langkah terurut (algoritma sekuensial), arah belok kiri/kanan, lompat tebing, dan memperbaiki salah arah.',
-    tujuanPembelajaran:
-      'Peserta didik mampu merangkai 3–6 instruksi gerak berurutan untuk mengantar robot mengambil kristal menuju target.',
-    indikatorKetercapaian: [
-      'Mengurutkan perintah Maju, Belok Kiri/Kanan, dan Lompat dengan tepat.',
-      'Memperbaiki satu kesalahan arah belok pada program sederhana.',
-    ],
-    recommendedSectorId: 'zone-1',
-    mappedLevelIds: ['lvl-1-1', 'lvl-1-2', 'lvl-1-3', 'dbg-1'],
-    konsepKunci: ['Runtunan (Sequence)', 'Orientasi Arah', 'Lompat Elevasi'],
-    quizId: 'quiz-zone-1',
-  },
-  {
-    code: 'ATP-B.2',
-    stage: 'SD',
-    fase: 'FASE_B',
-    jenjang: 'Kelas 3–4 SD',
-    elemen: 'Algoritma Dasar: Pola Berulang & Saklar',
-    cpSummary:
-      'Mengenali pola gerak yang sama (seperti persegi/lurus) dan menyederhanakannya menggunakan blok Ulangi dasar.',
-    tujuanPembelajaran:
-      'Peserta didik mampu menekan saklar pembuka jalan serta menggunakan blok Ulangi (Repeat) untuk pola persegi sederhana.',
-    indikatorKetercapaian: [
-      'Menemukan pola langkah berulang pada lintasan persegi atau lurus.',
-      'Mengaktifkan saklar untuk menonaktifkan rintangan laser.',
-    ],
-    recommendedSectorId: 'zone-2',
-    mappedLevelIds: ['lvl-1-4', 'lvl-1-5', 'lvl-2-1', 'lvl-2-3'],
-    konsepKunci: ['Pengenalan Pola', 'Loop Ulangi Dasar', 'Saklar Biner'],
-    quizId: 'quiz-zone-2',
-  },
   {
     code: 'ATP-C.1',
     stage: 'SD',
     fase: 'FASE_C',
-    jenjang: 'Kelas 5–6 SD',
-    elemen: 'Berpikir Komputasional (BK): Variabel & Efisiensi',
+    jenjang: 'Kelas 5 SD',
+    elemen: 'Berpikir Komputasional: Runtunan, Elevasi & Saklar (10 Misi)',
     cpSummary:
-      'Memahami perubahan nilai memori (variabel baterai/saklar) dan menyusun langkah hemat energi pada rute bertingkat.',
+      'Menyusun algoritma sekuensial (Maju, Belok, Lompat Elevasi), mengaktifkan saklar biner, mendorong peti pengaman, dan memperbaiki bug arah belok.',
     tujuanPembelajaran:
-      'Peserta didik mampu membaca mutasi nilai variabel baterai serta mengoordinasikan dua saklar pengaman secara berurutan.',
+      'Peserta didik kelas 5 SD mampu merangkai instruksi terurut melewati rintangan ketinggian dan membuka gerbang laser memakai saklar.',
     indikatorKetercapaian: [
-      'Menjelaskan perubahan nilai variabel baterai setiap langkah robot.',
-      'Menyelesaikan tantangan koordinasi multi-saklar tanpa kehabisan baterai.',
+      'Menyusun urutan instruksi Maju, Belok Kiri/Kanan, Ambil Kristal, dan Lompat dengan tepat.',
+      'Mengaktifkan saklar biner untuk memadamkan rintangan laser serta memperbaiki bug arah belok.',
     ],
     recommendedSectorId: 'zone-1',
-    mappedLevelIds: ['lvl-1-6', 'lvl-1-7', 'lvl-1-8', 'lvl-1-9', 'lvl-1-10'],
-    konsepKunci: ['Variabel RAM', 'State Mutation', 'Anggaran Langkah'],
+    mappedLevelIds: [
+      'lvl-1-1',
+      'lvl-1-2',
+      'lvl-1-3',
+      'lvl-1-4',
+      'lvl-1-5',
+      'lvl-1-11',
+      'lvl-1-12',
+      'lvl-1-13',
+      'lvl-1-14',
+      'dbg-1',
+    ],
+    konsepKunci: ['Runtunan (Sequence)', 'Lompat Elevasi', 'Saklar Biner'],
     quizId: 'quiz-zone-1',
   },
   {
@@ -212,70 +180,155 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SD',
     fase: 'FASE_C',
     jenjang: 'Kelas 5–6 SD',
-    elemen: 'Algoritma & Pemrograman Visual: Iterasi Efisien',
+    elemen: 'Variabel Memori, Pengisian Daya & Validasi Urutan (9 Misi)',
     cpSummary:
-      'Menyederhanakan lintasan zig-zag dan tangga berulang dengan For/While dasar serta memperbaiki kesalahan jumlah loop.',
+      'Melacak mutasi variabel (baterai, kristal, saklar ganda), memanfaatkan Pad Charger energi, dan menertibkan urutan ambil sebelum turun tebing.',
     tujuanPembelajaran:
-      'Peserta didik mampu mengganti tumpukan blok berulang menjadi loop efisien (prinsip DRY) dan memperbaiki loop berlebih.',
+      'Peserta didik mampu membaca mutasi nilai variabel memori RAM serta mengelola anggaran baterai secara cermat.',
     indikatorKetercapaian: [
-      'Mengoptimalkan jumlah blok agar memenuhi target efisiensi 3 bintang.',
-      'Mendeteksi bug Off-by-One (kelebihan/kekurangan 1 hitungan loop).',
+      'Menghitung sisa variabel baterai di setiap langkah pergerakan serta mengisi ulang di Charger.',
+      'Mengoordinasikan dua saklar pengaman dan memperbaiki urutan pengambilan kristal yang terlewat.',
     ],
-    recommendedSectorId: 'zone-2',
-    mappedLevelIds: ['lvl-2-2', 'lvl-2-4', 'lvl-2-5', 'dbg-2'],
-    konsepKunci: ['For Loop & DRY', 'While Dasar', 'Debug Hitungan Loop'],
-    quizId: 'quiz-zone-2',
+    recommendedSectorId: 'zone-1',
+    mappedLevelIds: [
+      'lvl-1-6',
+      'lvl-1-7',
+      'lvl-1-8',
+      'lvl-1-9',
+      'lvl-1-10',
+      'lvl-1-15',
+      'lvl-1-16',
+      'lvl-1-17',
+      'dbg-3',
+    ],
+    konsepKunci: ['Variabel Memori', 'Anggaran Baterai', 'Validasi Urutan'],
+    quizId: 'quiz-zone-1',
   },
   {
     code: 'ATP-C.3',
     stage: 'SD',
     fase: 'FASE_C',
     jenjang: 'Kelas 5–6 SD',
-    elemen: 'Literasi Kecerdasan Artifisial (KA) & Agen Sensor',
+    elemen: 'Algoritma & Pemrograman: Perulangan For/While & DRY (11 Misi)',
     cpSummary:
-      'Mengenal cara kerja agen cerdas membaca sensor warna/halangan untuk mengambil keputusan Jika–Maka (If–Else) sederhana.',
+      'Menemukan pola berulang (persegi, zig-zag, anak tangga, patroli baterai) dan menyederhanakannya dengan blok Ulangi (For/While) serta memperbaiki loop berlebih.',
     tujuanPembelajaran:
-      'Peserta didik mampu menyimulasikan respon agen otonom (Odibot) berdasarkan sensor ubin warna/rintangan serta mendorong peti.',
+      'Peserta didik mampu mengganti perintah berulang dengan loop efisien (prinsip DRY) dan memperbaiki kesalahan jumlah hitungan loop.',
     indikatorKetercapaian: [
-      'Membedakan input sensor lingkungan (ubin biru / rintangan) dan aksi output.',
-      'Menerapkan aturan Jika–Maka (If-Else) dasar dan interaksi peti jembatan.',
+      'Mengenali pola gerak identik pada lintasan persegi, zig-zag, dan anak tangga bertingkat.',
+      'Menghentikan While loop sebelum baterai habis serta memperbaiki bug Off-by-One.',
     ],
-    recommendedSectorId: 'zone-ai',
-    mappedLevelIds: ['lvl-5-1', 'lvl-5-2', 'lvl-5-11', 'lvl-7-1', 'lvl-7-2'],
-    konsepKunci: ['Agen Cerdas', 'Sensor Warna & Halangan', 'If-Else Dasar'],
+    recommendedSectorId: 'zone-2',
+    mappedLevelIds: [
+      'lvl-2-1',
+      'lvl-2-2',
+      'lvl-2-3',
+      'lvl-2-4',
+      'lvl-2-5',
+      'lvl-2-6',
+      'lvl-2-11',
+      'lvl-2-12',
+      'lvl-2-13',
+      'lvl-2-14',
+      'dbg-2',
+    ],
+    konsepKunci: ['For Loop & Pola', 'While Sederhana', 'Debug Loop'],
+    quizId: 'quiz-zone-2',
+  },
+  {
+    code: 'ATP-C.4',
+    stage: 'SD',
+    fase: 'FASE_C',
+    jenjang: 'Kelas 6 SD',
+    elemen: 'Literasi Digital & Data: Antrean Daftar & Sub-Langkah F1 (8 Misi)',
+    cpSummary:
+      'Mengelola antrean daftar perintah terurut sederhana (List dasar), memadukan daftar rute dengan Loop, serta merangkum pola kecil menjadi sub-langkah fungsi F1.',
+    tujuanPembelajaran:
+      'Peserta didik kelas 6 SD mampu mengeksekusi daftar antrean data terurut dan memanggil sub-langkah F1 untuk pola simetris.',
+    indikatorKetercapaian: [
+      'Menjalankan urutan instruksi dari daftar memori dan mengulangnya dengan blok Loop.',
+      'Merangkum langkah berulang ke dalam fungsi F1 sederhana untuk efisiensi program.',
+    ],
+    recommendedSectorId: 'zone-3',
+    mappedLevelIds: [
+      'lvl-3-1',
+      'lvl-3-2',
+      'lvl-3-11',
+      'lvl-3-12',
+      'lvl-4-1',
+      'lvl-4-2',
+      'lvl-4-11',
+      'lvl-4-12',
+    ],
+    konsepKunci: ['Antrean Daftar Data', 'Sub-Langkah F1', 'Efisiensi Blok'],
+    quizId: 'quiz-zone-3',
+  },
+  {
+    code: 'ATP-C.5',
+    stage: 'SD',
+    fase: 'FASE_C',
+    jenjang: 'Kelas 6 SD',
+    elemen: 'Literasi & Etika KA: Agen Sensor, Logistik Peti & Audit Input (12 Misi)',
+    cpSummary:
+      'Memahami cara kerja agen cerdas membaca sensor warna/halangan untuk aturan Jika–Maka, mendorong peti jembatan, serta mengaudit kesalahan input aturan agen KA.',
+    tujuanPembelajaran:
+      'Peserta didik kelas 6 SD mampu memprogram respon agen Odibot berbasis sensor, memecahkan tantangan dorong peti, dan memperbaiki kesalahan input aturan.',
+    indikatorKetercapaian: [
+      'Membedakan input sensor (ubin biru/kuning/halangan) dengan aksi output Jika–Maka.',
+      'Mendorong peti untuk menekan saklar atau menjembatani celah serta mengaudit aturan agen KA yang keliru.',
+    ],
+    recommendedSectorId: 'zone-5',
+    mappedLevelIds: [
+      'lvl-5-1',
+      'lvl-5-2',
+      'lvl-5-3',
+      'lvl-5-11',
+      'lvl-5-15',
+      'lvl-5-16',
+      'lvl-5-17',
+      'lvl-7-1',
+      'lvl-7-2',
+      'lvl-7-7',
+      'dbg-6',
+      'dbg-11',
+    ],
+    konsepKunci: ['Agen Sensor KA', 'Aturan Jika–Maka', 'Audit Input KA'],
     quizId: 'quiz-zone-5',
   },
 
   // =========================================================================
-  // JENJANG SMP / MTs — FASE D (Kelas 7–9) — 28 Misi
+  // JENJANG SMP / MTs — FASE D (Kelas 7–9) — 50 Misi
   // =========================================================================
   {
     code: 'ATP-D.1',
     stage: 'SMP',
     fase: 'FASE_D',
     jenjang: 'Kelas 7–9 SMP',
-    elemen: 'Struktur Data Diskrit (List / Array) & Iterasi',
+    elemen: 'Berpikir Komputasional & Data: List/Array & Iterasi Matriks (12 Misi)',
     cpSummary:
-      'Memanfaatkan struktur data linier (List/Array berindeks 0) serta perulangan bersarang dan tangga berulang.',
+      'Memanfaatkan struktur data linier (List/Array berindeks 0), sinkronisasi dua array rute, antrean FIFO, serta iterasi matriks zig-zag dan saklar interlock.',
     tujuanPembelajaran:
-      'Peserta didik mampu mengeksekusi antrean instruksi dalam List/Array (FIFO & traversal) serta loop multi-sumbu.',
+      'Peserta didik SMP mampu mengolah antrean instruksi List/Array berurutan, menggabungkannya dengan loop bersyarat, dan melakukan traversal matriks.',
     indikatorKetercapaian: [
-      'Memahami pengindeksan berbasis nol (Zero-Based Indexing) pada List instruksi.',
-      'Menggabungkan struktur data List dengan loop berhitung maupun While baterai.',
+      'Mengelola indeks List, sinkronisasi dua array, dan antrean FIFO lintas tebing dengan efisien.',
+      'Mengombinasikan loop matriks huruf S, spiral konsentris, dan interlock saklar Boolean.',
     ],
     recommendedSectorId: 'zone-3',
     mappedLevelIds: [
-      'lvl-2-6',
       'lvl-2-7',
       'lvl-2-8',
       'lvl-2-9',
-      'lvl-3-1',
-      'lvl-3-2',
+      'lvl-2-15',
+      'lvl-2-16',
       'lvl-3-3',
       'lvl-3-4',
       'lvl-3-5',
+      'lvl-3-6',
+      'lvl-3-8',
+      'lvl-3-13',
+      'lvl-3-14',
     ],
-    konsepKunci: ['List / Array', 'Zero-Based Indexing', 'Loop Bersarang'],
+    konsepKunci: ['List / Array', 'Sinkronisasi Pipeline', 'Loop Multi-Sumbu'],
     quizId: 'quiz-zone-3',
   },
   {
@@ -283,18 +336,29 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMP',
     fase: 'FASE_D',
     jenjang: 'Kelas 7–9 SMP',
-    elemen: 'Dekomposisi & Pemrograman Modular (Subrutin F1/F2)',
+    elemen: 'Algoritma & Pemrograman Modular: Subrutin F1/F2 (10 Misi)',
     cpSummary:
-      'Memecah persoalan navigasi kompleks menjadi sub-masalah dan merangkumnya ke dalam fungsi modular F1 dan F2.',
+      'Memecah persoalan navigasi kompleks menjadi sub-masalah, merangkumnya ke fungsi modular F1 dan F2, termasuk komposisi F1 memanggil F2 (Nested Calls).',
     tujuanPembelajaran:
-      'Peserta didik mampu merancang prosedur modular F1/F2 yang dapat dipanggil berulang dari program utama (Code Reusability).',
+      'Peserta didik mampu merancang dua prosedur modular F1 dan F2 serta merefaktorisasi kode monolitik menjadi arsitektur fungsi yang bersih.',
     indikatorKetercapaian: [
-      'Mendekomposisi pola lintasan piramida dan tangga menjadi fungsi F1 dan F2.',
-      'Melakukan refaktorisasi kode panjang menjadi panggilan subrutin yang bersih.',
+      'Mendekomposisi pola lintasan tangga, saklar, dan pangkalan kembar ke modul F1 dan F2.',
+      'Menerapkan panggilan fungsi bersarang (F1 memanggil F2) untuk menekan redundansi kode.',
     ],
     recommendedSectorId: 'zone-4',
-    mappedLevelIds: ['lvl-4-1', 'lvl-4-2', 'lvl-4-3', 'lvl-4-4', 'lvl-4-5', 'lvl-4-6'],
-    konsepKunci: ['Dekomposisi', 'Abstraksi Prosedur', 'Fungsi F1 / F2'],
+    mappedLevelIds: [
+      'lvl-4-3',
+      'lvl-4-4',
+      'lvl-4-5',
+      'lvl-4-6',
+      'lvl-4-7',
+      'lvl-4-13',
+      'lvl-4-14',
+      'lvl-4-15',
+      'lvl-4-16',
+      'lvl-4-17',
+    ],
+    konsepKunci: ['Dekomposisi', 'Subrutin F1 / F2', 'Hierarki Fungsi'],
     quizId: 'quiz-zone-4',
   },
   {
@@ -302,18 +366,31 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMP',
     fase: 'FASE_D',
     jenjang: 'Kelas 7–9 SMP',
-    elemen: 'Percabangan Selektif, Sensor & Portal Koordinat',
+    elemen: 'Percabangan Selektif, Dual Sensor & Portal Koordinat (12 Misi)',
     cpSummary:
-      'Menerapkan penyaringan kondisi (filtering), sensor ganda biru/kuning, saklar pengaman, dan lompatan portal kuantum.',
+      'Mengendalikan alur program dengan sensor ganda biru/kuning, cabang If–Else adaptif, teleportasi relai portal ganda, peti aktuator, dan pad Charger.',
     tujuanPembelajaran:
-      'Peserta didik mampu mengendalikan alur program dengan percabangan selektif dan navigasi portal antar platform.',
+      'Peserta didik mampu menerapkan percabangan multi-kondisi (If-Else) serta merencanakan rute portal koordinat dan manajemen energi.',
     indikatorKetercapaian: [
-      'Menyaring objek target menggunakan sensor spektrum ganda dalam loop.',
-      'Merencanakan perpindahan koordinat melalui gerbang teleportasi portal.',
+      'Menggunakan sensor spektrum ganda serta sensor dinding otomatis berbasis If–Else.',
+      'Merancang perpindahan melalui relai portal ganda, dorong peti saklar, dan pad Charger.',
     ],
     recommendedSectorId: 'zone-5',
-    mappedLevelIds: ['lvl-5-3', 'lvl-5-4', 'lvl-5-5', 'lvl-5-6', 'lvl-5-12', 'lvl-7-3'],
-    konsepKunci: ['Filtering Query', 'Dual Sensor If-Else', 'Portal Koordinat'],
+    mappedLevelIds: [
+      'lvl-5-4',
+      'lvl-5-5',
+      'lvl-5-6',
+      'lvl-5-12',
+      'lvl-5-18',
+      'lvl-5-19',
+      'lvl-5-20',
+      'lvl-7-3',
+      'lvl-7-4',
+      'lvl-7-8',
+      'lvl-7-9',
+      'lvl-7-10',
+    ],
+    konsepKunci: ['Dual Sensor If-Else', 'Relai Portal', 'Pad Charger'],
     quizId: 'quiz-zone-5',
   },
   {
@@ -321,50 +398,89 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMP',
     fase: 'FASE_D',
     jenjang: 'Kelas 7–9 SMP',
-    elemen: 'Pengujian Program, Trace Table & Debugging Siber',
+    elemen: 'Literasi, Etika & Kualitas Input Data KA (8 Misi)',
     cpSummary:
-      'Menelusuri alur eksekusi step-by-step, memasang breakpoint, dan memperbaiki bug logika, saklar, maupun infinite loop.',
+      'Menerapkan etika & safety guardrail pada agen cerdas, mengklasifikasi sinyal sensor valid vs anomali, serta mengaudit bias/kesalahan pelabelan aturan KA.',
     tujuanPembelajaran:
-      'Peserta didik mampu membaca trace inspektor memori RAM dan memperbaiki bug regresi fungsi, inversi arah, serta infinite loop.',
+      'Peserta didik SMP memahami pentingnya kualitas input data, pagar keselamatan (safety guardrail), dan audit bias aturan pada sistem Kecerdasan Artifisial.',
     indikatorKetercapaian: [
-      'Menggunakan Step / Breakpoint Debugger untuk menemukan baris instruksi penyebab error.',
-      'Memperbaiki kasus infinite loop pada kondisi While dan desinkronisasi subrutin F1/F2.',
+      'Memasang pemeriksaan keselamatan (baterai/saklar) sebelum agen KA memasuki area berisiko.',
+      'Memperbaiki bias aturan sensor dan memvalidasi prasyarat sebelum pemrosesan portal.',
+    ],
+    recommendedSectorId: 'zone-ai',
+    mappedLevelIds: [
+      'lvl-5-21',
+      'lvl-5-22',
+      'lvl-5-23',
+      'lvl-7-11',
+      'lvl-7-12',
+      'lvl-7-13',
+      'lvl-7-14',
+      'dbg-12',
+    ],
+    konsepKunci: ['Safety Guardrail KA', 'Kualitas Input Data', 'Audit Bias Sensor'],
+    quizId: 'quiz-zone-5',
+  },
+  {
+    code: 'ATP-D.5',
+    stage: 'SMP',
+    fase: 'FASE_D',
+    jenjang: 'Kelas 7–9 SMP',
+    elemen: 'Pengujian Program, Trace Table & Debugging Siber (8 Misi)',
+    cpSummary:
+      'Menelusuri alur eksekusi step-by-step, memasang breakpoint, serta memperbaiki bug regresi subrutin, antrean list bergeser, batas While, dan infinite loop.',
+    tujuanPembelajaran:
+      'Peserta didik mampu membaca trace inspektor memori RAM dan memperbaiki bug pada definisi subrutin, antrean list, maupun kondisi While.',
+    indikatorKetercapaian: [
+      'Menggunakan Step / Breakpoint Debugger untuk melacak kesalahan orientasi di dalam F1/F2.',
+      'Memperbaiki batas kondisi While (Off-by-One), infinite loop, serta pra-kondisi list/peti.',
     ],
     recommendedSectorId: 'zone-debug',
-    mappedLevelIds: ['dbg-3', 'dbg-4', 'dbg-5', 'dbg-6', 'dbg-7', 'dbg-9', 'lvl-3-6'],
-    konsepKunci: ['Trace Table', 'Breakpoint Debugger', 'Infinite Loop Fix'],
+    mappedLevelIds: [
+      'dbg-4',
+      'dbg-5',
+      'dbg-7',
+      'dbg-9',
+      'dbg-13',
+      'dbg-14',
+      'dbg-15',
+      'dbg-16',
+    ],
+    konsepKunci: ['Trace Table', 'Breakpoint Debugger', 'Patch Subrutin & While'],
     quizId: 'quiz-zone-6',
   },
 
   // =========================================================================
-  // JENJANG SMA / SMK / MA — FASE E (Kelas 10) & FASE F (Kelas 11–12) — 26 Misi
+  // JENJANG SMA / SMK / MA — FASE E (Kelas 10: 25 Misi) & FASE F (Kelas 11–12: 25 Misi) = 50 Misi
   // =========================================================================
   {
     code: 'ATP-E.1',
     stage: 'SMA',
     fase: 'FASE_E',
     jenjang: 'Kelas 10 SMA/SMK',
-    elemen: 'Algoritma Efisien, Array 2D & Transisi Python 3',
+    elemen: 'Algoritma Efisien, Array 2D & Transisi Python 3 (10 Misi)',
     cpSummary:
-      'Merancang algoritma sapuan matriks, array multi-dimensi, pengecekan panjang array, dan fungsi modular lintas arena.',
+      'Merancang algoritma sapuan matriks bersarang, traversal Array 2D dengan bounds check, integrasi List + Subrutin F1/F2, dan rotasi 4 kuadran simetris.',
     tujuanPembelajaran:
-      'Peserta didik mampu menulis dan mengoptimalkan algoritma Python 3 yang memadukan struktur data 2D dengan subrutin F1/F2.',
+      'Peserta didik SMA/SMK Kelas 10 mampu menyusun algoritma Python 3 efisien yang memadukan struktur data 2D dengan arsitektur subrutin F1/F2.',
     indikatorKetercapaian: [
-      'Menggunakan sintaks Python 3 (def, for, if/else) untuk navigasi grid 2D.',
-      'Menerapkan fungsi modular F1/F2 untuk ekstraksi kristal di grid 4 sudut simetris.',
+      'Menggunakan loop bersarang dan sintaks Python 3 (def, for, if/else) pada grid 2D.',
+      'Mencegah Array Index Out of Bounds serta merotasi fungsi modular pada 4 sudut simetris.',
     ],
     recommendedSectorId: 'zone-3',
     mappedLevelIds: [
       'lvl-2-10',
       'lvl-3-7',
-      'lvl-3-8',
       'lvl-3-9',
       'lvl-3-10',
-      'lvl-4-7',
+      'lvl-3-15',
+      'lvl-3-16',
       'lvl-4-8',
       'lvl-4-9',
+      'lvl-4-18',
+      'lvl-4-19',
     ],
-    konsepKunci: ['Python 3 Teks', 'Array 2D & Length Check', 'Modular Reusability'],
+    konsepKunci: ['Python 3 Teks', 'Array 2D & Bounds Check', 'Rotasi Modular 4 Kuadran'],
     quizId: 'quiz-zone-3',
   },
   {
@@ -372,18 +488,54 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMA',
     fase: 'FASE_E',
     jenjang: 'Kelas 10 SMA/SMK',
-    elemen: 'Logika Boolean Majemuk (AND/OR/NOT) & Forensik',
+    elemen: 'Logika Boolean Majemuk (AND/OR/NOT) & Forensik Kondisi (9 Misi)',
     cpSummary:
-      'Mengombinasikan operator logika AND/OR/NOT, manajemen state baterai dinamis, dan mengaudit kondisi Boolean terbalik.',
+      'Mengombinasikan operator logika AND, OR, dan NOT pada sensor, evaluasi state variabel baterai dinamis, serta mengaudit kondisi negasi Boolean terbalik.',
     tujuanPembelajaran:
-      'Peserta didik mampu mengevaluasi gerbang logika majemuk, manajemen sel surya, serta memperbaiki negasi kondisi yang keliru.',
+      'Peserta didik mampu mengevaluasi gerbang logika majemuk AND/OR/NOT, protokol bypass tebing multi-arah, serta memperbaiki negasi Boolean yang keliru.',
     indikatorKetercapaian: [
-      'Menggabungkan kondisi sensor warna dan variabel baterai dalam gerbang AND.',
+      'Menggabungkan kondisi sensor warna dan ambang batas variabel dalam gerbang AND, OR, dan NOT.',
       'Mendiagnosis bug kondisi Boolean terbalik (Inverted Condition) pada skrip kontrol.',
     ],
     recommendedSectorId: 'zone-5',
-    mappedLevelIds: ['lvl-5-7', 'lvl-5-8', 'lvl-5-9', 'lvl-5-13', 'dbg-8', 'lvl-7-4'],
-    konsepKunci: ['Gerbang AND/OR/NOT', 'Manajemen Energi', 'Audit Logika Boolean'],
+    mappedLevelIds: [
+      'lvl-5-7',
+      'lvl-5-8',
+      'lvl-5-9',
+      'lvl-5-13',
+      'lvl-5-24',
+      'lvl-5-25',
+      'lvl-5-26',
+      'dbg-8',
+      'dbg-17',
+    ],
+    konsepKunci: ['Gerbang AND/OR/NOT', 'State Threshold', 'Audit Negasi Boolean'],
+    quizId: 'quiz-zone-5',
+  },
+  {
+    code: 'ATP-E.3',
+    stage: 'SMA',
+    fase: 'FASE_E',
+    jenjang: 'Kelas 10 SMA/SMK',
+    elemen: 'Literasi Digital, Analisis Data, Etika & Desain Sistem KA (6 Misi)',
+    cpSummary:
+      'Menganalisis dataset energi secara dinamis, merancang alur sistem transport multi-tahap (Input–Process–Output), keamanan berlapis portal, dan audit AND/OR.',
+    tujuanPembelajaran:
+      'Peserta didik Kelas 10 SMA/SMK mampu memodelkan sistem cerdas terintegrasi berbasis analisis data ambang baterai, etika keselamatan laser, dan debugging kontradiksi logika.',
+    indikatorKetercapaian: [
+      'Mengevaluasi ambang kuota baterai dinamis dan merancang alur multi-tahap peti-saklar-portal.',
+      'Mengidentifikasi dan memperbaiki kontradiksi logika (AND vs OR) pada aturan agen KA.',
+    ],
+    recommendedSectorId: 'zone-ai',
+    mappedLevelIds: [
+      'lvl-7-15',
+      'lvl-7-16',
+      'lvl-7-17',
+      'lvl-7-18',
+      'lvl-7-19',
+      'dbg-18',
+    ],
+    konsepKunci: ['Analisis Kuota Data', 'Keamanan Berlapis', 'Audit AND vs OR'],
     quizId: 'quiz-zone-5',
   },
   {
@@ -391,18 +543,29 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMA',
     fase: 'FASE_F',
     jenjang: 'Kelas 11–12 SMA/SMK',
-    elemen: 'Rekayasa Pohon Keputusan KA & Arsitektur Sistem',
+    elemen: 'Rekayasa Pohon Keputusan KA, IoT & Arsitektur Sistem (10 Misi)',
     cpSummary:
-      'Membangun pohon keputusan bertingkat (Nested Decision Tree), gerbang logika AND/OR agen cerdas, dan forensik crash sistem.',
+      'Membangun pohon keputusan bertingkat (Nested Decision Tree), orkestrasi aktuator IoT, agen otonom hibrid, serta mengaudit regresi urutan decision tree.',
     tujuanPembelajaran:
-      'Peserta didik mampu merekayasa sistem kontrol otonom dengan pohon keputusan majemuk dan menyelesaikan audit crash dump penuh.',
+      'Peserta didik mampu merekayasa sistem kontrol otonom dengan pohon keputusan majemuk, arsitektur IoT, dan menyelesaikan audit crash dump tingkat Master.',
     indikatorKetercapaian: [
-      'Merancang Nested If-Else serta gerbang logika majemuk AND/OR pada agen KA.',
-      'Menuntaskan uji kompetensi arsitektur modular dan forensik crash dump tingkat Master.',
+      'Merancang Nested Decision Tree serta mengoordinasikan aktuator IoT peti-saklar pada elevasi 3D.',
+      'Mengaudit prioritas evaluasi kondisi pada pohon keputusan KA dan crash dump tingkat Master.',
     ],
     recommendedSectorId: 'zone-ai',
-    mappedLevelIds: ['lvl-4-10', 'lvl-5-10', 'lvl-5-14', 'lvl-7-5', 'lvl-7-6', 'dbg-10'],
-    konsepKunci: ['Decision Tree KA', 'Logika Majemuk AND/OR', 'Arsitektur Master'],
+    mappedLevelIds: [
+      'lvl-4-10',
+      'lvl-5-10',
+      'lvl-5-14',
+      'lvl-5-27',
+      'lvl-7-5',
+      'lvl-7-6',
+      'lvl-7-20',
+      'lvl-7-21',
+      'dbg-10',
+      'dbg-19',
+    ],
+    konsepKunci: ['Nested Decision Tree', 'Otomasi IoT', 'Audit Regresi KA'],
     quizId: 'quiz-zone-6',
   },
   {
@@ -410,19 +573,55 @@ export const CP_ATP_ITEMS: CpAtpItem[] = [
     stage: 'SMA',
     fase: 'FASE_F',
     jenjang: 'Kelas 11–12 SMA/SMK',
-    elemen: 'Heuristik Pathfinding (BFS/A*) & Ekspedisi Skala Besar',
+    elemen: 'Heuristik Pathfinding (BFS/A*) & Ekspedisi Skala 12×8 (10 Misi)',
     cpSummary:
-      'Menyusun strategi pencarian jalur optimal di arena raksasa hingga 12×8 dengan manajemen energi, EMP, dan portal ganda.',
+      'Menyusun strategi pencarian jalur optimal di arena raksasa hingga 12×8 dengan manajemen energi Charger, jembatan kuantum event-driven, EMP, dan portal ganda.',
     tujuanPembelajaran:
-      'Peserta didik mampu menerapkan pemikiran heuristik pencarian jalur dan menangani anomali dinamis pada arena skala penuh.',
+      'Peserta didik mampu menerapkan pemikiran heuristik pencarian jalur dan menangani anomali dinamis pada arena skala penuh 12×8.',
     indikatorKetercapaian: [
-      'Menavigasi koridor dan labirin besar (11×7 s.d. 12×8) dengan anggaran blok efisien.',
-      'Mengintegrasikan pengisian daya, mekanik EMP, dan portal ganda secara optimal.',
+      'Menavigasi koridor dan labirin besar (10×6 s.d. 12×8) dengan anggaran blok efisien.',
+      'Mengintegrasikan pengisian daya, event Jembatan Kuantum, dan dual-portal secara optimal.',
     ],
     recommendedSectorId: 'zone-expedition',
-    mappedLevelIds: ['lvl-8-1', 'lvl-8-2', 'lvl-8-3', 'lvl-8-4', 'lvl-8-5', 'lvl-8-6'],
-    konsepKunci: ['Pathfinding A* & BFS', 'Optimasi Skala 12×8', 'Sistem Multi-Kendala'],
+    mappedLevelIds: [
+      'lvl-8-1',
+      'lvl-8-2',
+      'lvl-8-3',
+      'lvl-8-4',
+      'lvl-8-5',
+      'lvl-8-6',
+      'lvl-8-7',
+      'lvl-8-8',
+      'lvl-8-9',
+      'lvl-8-10',
+    ],
+    konsepKunci: ['Pathfinding A* & BFS', 'Event-Driven Grid 12×8', 'Dual-Portal Heuristik'],
     quizId: 'quiz-zone-5',
+  },
+  {
+    code: 'ATP-F.3',
+    stage: 'SMA',
+    fase: 'FASE_F',
+    jenjang: 'Kelas 11–12 SMA/SMK',
+    elemen: 'Keamanan Siber, Keandalan Sistem & Etika Profesional KA (5 Misi)',
+    cpSummary:
+      'Menerapkan protokol firewall EMP, fault tolerance pemulihan energi darurat, agen reaktif zero-crash, serta forensik deadlock portal-saklar dan audit integrasi.',
+    tujuanPembelajaran:
+      'Peserta didik Fase F mampu merancang sistem otonom yang aman secara siber, tangguh terhadap kegagalan energi (fault tolerance), dan bebas race condition/deadlock.',
+    indikatorKetercapaian: [
+      'Mengamankan jalur firewall EMP, memulihkan daya darurat, dan menggeneralisasi kebijakan zero-crash.',
+      'Mendiagnosis deadlock urutan portal vs saklar serta menuntaskan audit integrasi end-to-end.',
+    ],
+    recommendedSectorId: 'zone-expedition',
+    mappedLevelIds: [
+      'lvl-8-11',
+      'lvl-8-12',
+      'lvl-8-13',
+      'dbg-20',
+      'dbg-21',
+    ],
+    konsepKunci: ['Firewall EMP', 'Fault Tolerance', 'Forensik Deadlock'],
+    quizId: 'quiz-zone-6',
   },
 ];
 
@@ -459,7 +658,7 @@ const FALLBACK_INFO: LevelCurriculumInfo = {
   atpCode: 'ATP-C.1',
   elemen: 'Berpikir Komputasional',
   tujuanPembelajaran: 'Menyusun algoritma gerak robot secara sistematis.',
-  cpSummary: 'Menerapkan pemikiran komputasional dasar.',
+  cpSummary: 'Menerapkan pemikiran komputasional Fase C.',
   jenjangLabel: 'Kelas 5–6 SD',
 };
 
@@ -533,10 +732,10 @@ export function getStageProgressStats(
 
 /**
  * Firestore classrooms & community_levels strictly validate ['FASE_C', 'FASE_D', 'FASE_E'].
- * Maps Fase B (SD) -> FASE_C and Fase F (SMA) -> FASE_E safely for cloud storage.
+ * Maps Fase F (SMA) -> FASE_E safely for cloud storage.
  */
 export function toCloudFase(fase: CurriculumFase): 'FASE_C' | 'FASE_D' | 'FASE_E' {
-  if (fase === 'FASE_B' || fase === 'FASE_C') return 'FASE_C';
+  if (fase === 'FASE_C') return 'FASE_C';
   if (fase === 'FASE_D') return 'FASE_D';
   return 'FASE_E';
 }

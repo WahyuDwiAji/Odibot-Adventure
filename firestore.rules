@@ -85,10 +85,10 @@ service cloud.firestore {
         && data.fastestLevelTitle.size() <= 80
         && data.completedMissions is int
         && data.completedMissions >= 0
-        && data.completedMissions <= 80
+        && data.completedMissions <= 150
         && data.totalStars is int
         && data.totalStars >= 0
-        && data.totalStars <= 240
+        && data.totalStars <= 450
         && data.updatedAt == request.time;
     }
 
@@ -117,6 +117,7 @@ service cloud.firestore {
           'currentLevelId',
           'unlockedZones',
           'completedLevels',
+          'completedBonusLevels',
           'unlockedBadges',
           'quizScores',
           'joinedRoomCode',
@@ -133,7 +134,7 @@ service cloud.firestore {
         && data.displayName.size() >= 1
         && data.displayName.size() <= 40
         && isValidSkin(data.customSkin)
-        && (!('spentStars' in data) || (data.spentStars is int && data.spentStars >= 0 && data.spentStars <= 240))
+        && (!('spentStars' in data) || (data.spentStars is int && data.spentStars >= 0 && data.spentStars <= 600))
         && (!('unlockedShopItems' in data) || (
           data.unlockedShopItems is list
           && data.unlockedShopItems.size() <= 20
@@ -153,13 +154,14 @@ service cloud.firestore {
         && data.unlockedZones[0] is string
         && data.unlockedZones[0].size() <= 32
         && data.completedLevels is map
-        && data.completedLevels.size() <= 100
+        && data.completedLevels.size() <= 160
+        && (!('completedBonusLevels' in data) || (data.completedBonusLevels is map && data.completedBonusLevels.size() <= 160))
         && data.unlockedBadges is map
         && data.unlockedBadges.size() <= 30
         && (!('quizScores' in data) || (data.quizScores is map && data.quizScores.size() <= 20))
         && (!('joinedRoomCode' in data) || (data.joinedRoomCode is string && data.joinedRoomCode.size() <= 16))
         && data.stats is map
-        && data.stats.size() <= 10
+        && data.stats.size() <= 12
         && data.updatedAt == request.time;
     }
 
@@ -210,7 +212,7 @@ service cloud.firestore {
         && isValidFase(data.fase)
         && data.levelIds is list
         && data.levelIds.size() >= 1
-        && data.levelIds.size() <= 40
+        && data.levelIds.size() <= 60
         && data.levelIds[0] is string
         && data.levelIds[0].size() <= 32
         && data.status in ['ACTIVE', 'CLOSED']
@@ -256,13 +258,13 @@ service cloud.firestore {
         && data.studentName.size() <= 40
         && data.completedCount is int
         && data.completedCount >= 0
-        && data.completedCount <= 80
+        && data.completedCount <= 150
         && data.totalAssigned is int
         && data.totalAssigned >= 1
-        && data.totalAssigned <= 80
+        && data.totalAssigned <= 150
         && data.totalStars is int
         && data.totalStars >= 0
-        && data.totalStars <= 240
+        && data.totalStars <= 450
         && data.quizScoreAvg is int
         && data.quizScoreAvg >= 0
         && data.quizScoreAvg <= 100
@@ -270,7 +272,7 @@ service cloud.firestore {
         && data.currentLevelId.size() >= 1
         && data.currentLevelId.size() <= 32
         && data.completedLevelIds is list
-        && data.completedLevelIds.size() <= 80
+        && data.completedLevelIds.size() <= 150
         && (data.completedLevelIds.size() == 0 || (data.completedLevelIds[0] is string && data.completedLevelIds[0].size() <= 32))
         && data.updatedAt == request.time;
     }
@@ -526,6 +528,7 @@ service cloud.firestore {
           'currentLevelId',
           'unlockedZones',
           'completedLevels',
+          'completedBonusLevels',
           'unlockedBadges',
           'quizScores',
           'joinedRoomCode',
